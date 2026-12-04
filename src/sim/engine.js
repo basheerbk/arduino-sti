@@ -1,0 +1,355 @@
+// Connects the virtual Uno to the wired circuit: solves the circuit whenever the
+// sketch changes a pin, feeds voltages back into input/analog pins, and updates parts.
+import { CATALOG } from '../parts/catalog.js';
+import { solve } from '../circuit/solver.js';
+import { pinKey } from '../circuit/netlist.js';
+import { VirtualUno, PinState, CLOCK_HZ } from '../arduino/runtime.js';
+import { LIBS } from '../arduino/libraries.js';
+import { DEVICES, I2CBus } from './devices.js';
+
+const { Low, High, Input, InputPullUp } = PinState;
+const NET_KEYS = ['a', 'b', 'c', 'p', 'n', 'vcc', 'gnd'];
+const UNO_PIN_NAMES = [...Array(14).keys()].map(String).concat(['A0', 'A1', 'A2', 'A3', 'A4', 'A5']);
+const LED_FULL_CURRENT = 0.012; // A — LED looks fully bright at this current
+
+export class Engine {
+  /**
+   * @param program  translated sketch (arduino/compiler.js)
+   * @param project  { parts, wires }
+   * @param netlist  from buildNetlist()
+   * @param elements Map partId -> DOM element
+   * @param state    Map partId -> runtime state ({ pressed, ... })
+   */
+  constructor({ program, project, netlist, elements, state, onWarnings, onSerial, onError, onFrame }) {
+    Object.assign(this, { project, netlist, elements, state, onWarnings, onError, onFrame });
+    this.i2c = new I2CBus();
+    this.mcu = new VirtualUno(program, LIBS);
+    this.mcu.onSerial = onSerial;
+    this.mcu.onError = (e) => {
+      this.stop();
+      this.onError?.(e);
+    };
+    this.mcu.env = this;
+    this.mcu.i2c = this.i2c;
+    this.running = false;
+
+    this.uno = project.parts.find((p) => p.type === 'uno');
+    this.unoEl = elements.get(this.uno.id);
+    this.ground = netlist.net(this.uno.id, 'GND.1');
+    this.pinNets = UNO_PIN_NAMES.map((n) => netlist.net(this.uno.id, n));
+
+    this.modes = new Array(20).fill(Input);
+    this.claimed = new Set();
+    this.pinListeners = new Map();
+    this.cache = new Map();
+    this.sol = null;
+    this.prevSol = null;
+
+    this.buildPartElements();
+    this.devices = [];
+    for (const part of project.parts) {
+      const kind = CATALOG[part.type].device;
+      if (kind && DEVICES[kind]) this.devices.push(new DEVICES[kind]({ engine: this, part, el: elements.get(part.id), netlist }));
+    }
+
+    this.mcu.onPinsChanged = () => this.onPortChange();
+
+    this.lastT = 0;
+    this.frameStart = 0;
+    this.applyState();
+    this.warnings = [];
+  }
+
+  // ---------- API for devices ----------
+  get cycles() {
+    return this.mcu.time;
+  }
+  mode(pin) {
+    return this.modes[pin];
+  }
+  onPin(pin, fn) {
+    if (!this.pinListeners.has(pin)) this.pinListeners.set(pin, []);
+    this.pinListeners.get(pin).push(fn);
+  }
+  claimPin(pin) {
+    this.claimed.add(pin);
+  }
+  setInput(pin, value) {
+    this.mcu.setInput(pin, value);
+  }
+  schedule(cycles, fn) {
+    this.mcu.schedule(cycles, fn);
+  }
+  isPowered(partId) {
+    const idx = this.moduleOf.get(partId);
+    return idx !== undefined && !!this.sol?.results[idx]?.powered;
+  }
+
+  /** A sensor part wired to an Arduino pin (used by the DHT library). */
+  sensor(type, pinName, pin) {
+    const part = this.project.parts.find((p) => p.type === type && this.netlist.arduinoPin(p.id, pinName) === pin);
+    return part ? { props: part.props, powered: this.isPowered(part.id) } : null;
+  }
+
+  start() {
+    if (this.running) return;
+    this.running = true;
+    let last = performance.now();
+    const step = (now) => {
+      if (!this.running) return;
+      const dt = Math.min(now - last, 50); // cap so a slow frame doesn't freeze the page
+      last = now;
+      this.raf = requestAnimationFrame(step);
+      this.mcu.run(Math.round((dt / 1000) * CLOCK_HZ));
+      try {
+        this.frame(dt);
+        this.onFrame?.(this, dt);
+      } catch (e) {
+        console.error(e); // a display glitch must not stop the simulation
+      }
+    };
+    this.raf = requestAnimationFrame(step);
+  }
+  stop() {
+    this.running = false;
+    cancelAnimationFrame(this.raf);
+  }
+  sendSerial(text) {
+    this.mcu.Serial.receive(text);
+  }
+  get seconds() {
+    return this.mcu.seconds;
+  }
+
+  /** A part's settings or runtime state changed (button press, slider...). */
+  invalidate() {
+    this.integrate(this.mcu.time);
+    this.buildPartElements();
+    this.cache.clear();
+    this.applyState();
+  }
+
+  // ---------- Circuit ----------
+
+  buildPartElements() {
+    const net = (part, pin) => this.netlist.netOf.get(pinKey(part.id, pin));
+    const list = [];
+    this.moduleOf = new Map();
+    this.partOfElement = [];
+    for (const part of this.project.parts) {
+      const def = CATALOG[part.type];
+      if (!def.electrical) continue;
+      for (const e of def.electrical(part.props, this.state.get(part.id) ?? {})) {
+        const m = { ...e, part: part.id };
+        for (const k of NET_KEYS) if (typeof e[k] === 'string') m[k] = net(part, e[k]);
+        if (e.outputs) m.outputs = e.outputs.map((o) => ({ ...o, net: net(part, o.pin) }));
+        if (e.kind === 'module') this.moduleOf.set(part.id, list.length);
+        list.push(m);
+      }
+    }
+    if (this.partElements?.length !== list.length) {
+      this.acc = new Float64Array(list.length);
+      this.edges = new Uint32Array(list.length);
+    }
+    this.partElements = list;
+  }
+
+  arduinoElements() {
+    const u = this.uno.id;
+    const n = (name) => this.netlist.net(u, name);
+    const g = this.ground;
+    const list = [
+      { kind: 'src', p: n('5V'), n: g, v: 5, r: 0.05, tag: '5V' },
+      { kind: 'src', p: n('3.3V'), n: g, v: 3.3, r: 0.2, tag: '3.3V' },
+      { kind: 'src', p: n('IOREF'), n: g, v: 5, r: 1, tag: 'IOREF' },
+    ];
+    for (let pin = 0; pin < 20; pin++) {
+      const m = this.modes[pin];
+      if (m === High || m === Low) list.push({ kind: 'src', p: this.pinNets[pin], n: g, v: m === High ? 5 : 0, r: 25, tag: pin });
+      else if (m === InputPullUp) list.push({ kind: 'src', p: this.pinNets[pin], n: g, v: 5, r: 35000, tag: 'pullup' });
+    }
+    return list;
+  }
+
+  solveNow() {
+    const all = this.partElements.concat(this.arduinoElements());
+    // Only nets that something is attached to take part in the solve.
+    const index = new Map([[this.ground, 0]]);
+    const idx = (net) => {
+      if (!index.has(net)) index.set(net, index.size);
+      return index.get(net);
+    };
+    const mapped = all.map((e) => {
+      const m = { ...e };
+      for (const k of NET_KEYS) if (typeof e[k] === 'number') m[k] = idx(e[k]);
+      if (e.outputs) m.outputs = e.outputs.map((o) => ({ ...o, net: idx(o.net) }));
+      return m;
+    });
+    const { v, results } = solve(index.size, 0, mapped);
+    const volts = (net) => (index.has(net) ? v[index.get(net)] : 0);
+    return { volts, results, all };
+  }
+
+  onPortChange() {
+    const changed = [];
+    for (let pin = 0; pin < 20; pin++) {
+      const m = this.mcu.pinState(pin);
+      if (m !== this.modes[pin]) changed.push([pin, m, this.modes[pin]]);
+    }
+    if (!changed.length) return;
+    this.integrate(this.mcu.time);
+    for (const [pin, m] of changed) this.modes[pin] = m;
+    this.applyState();
+    for (const [pin, m, prev] of changed) for (const fn of this.pinListeners.get(pin) ?? []) fn(m, prev);
+  }
+
+  applyState() {
+    const key = this.modes.join('');
+    let sol = this.cache.get(key);
+    if (!sol) {
+      sol = this.solveNow();
+      if (this.cache.size > 64) this.cache.clear();
+      this.cache.set(key, sol);
+    }
+    const prev = this.sol;
+    this.sol = sol;
+    if (prev) {
+      // count on/off edges of loads (buzzer) to measure tone frequency
+      this.partElements.forEach((e, i) => {
+        if (e.kind === 'load' && !!prev.results[i]?.on !== !!sol.results[i]?.on) this.edges[i]++;
+      });
+    }
+    for (let pin = 0; pin < 20; pin++) {
+      const m = this.modes[pin];
+      if ((m === Input || m === InputPullUp) && !this.claimed.has(pin)) {
+        this.mcu.setInput(pin, sol.volts(this.pinNets[pin]) > 2.5);
+      }
+    }
+    for (let ch = 0; ch < 6; ch++) this.mcu.analog[ch] = Math.max(0, Math.min(5, sol.volts(this.pinNets[14 + ch])));
+  }
+
+  integrate(now) {
+    const dt = now - this.lastT;
+    if (dt > 0 && this.sol) {
+      this.partElements.forEach((e, i) => {
+        const r = this.sol.results[i];
+        if (e.kind === 'led') this.acc[i] += r.current * dt;
+        else if (e.kind === 'load' && r.on) this.acc[i] += dt;
+      });
+      if (this.modes[13] === High) this.acc13 = (this.acc13 ?? 0) + dt;
+    }
+    this.lastT = now;
+  }
+
+  // ---------- Per animation frame ----------
+
+  frame() {
+    // Noisy parts (sound sensor) get a fresh random sample every frame.
+    let noisy = false;
+    for (const part of this.project.parts) {
+      if (CATALOG[part.type].noisy) {
+        this.state.get(part.id).noise = Math.random() * 2 - 1;
+        noisy = true;
+      }
+    }
+    if (noisy) this.invalidate();
+
+    const now = this.mcu.time;
+    this.integrate(now);
+    const span = Math.max(1, now - this.frameStart);
+    const seconds = span / CLOCK_HZ;
+    let tone = 0;
+
+    this.partElements.forEach((e, i) => {
+      const el = this.elements.get(e.part);
+      if (e.kind === 'led') {
+        const b = Math.min(1, this.acc[i] / span / LED_FULL_CURRENT);
+        el.value = b > 0.02;
+        el.brightness = b;
+      } else if (e.kind === 'load') {
+        // Average the edge count over ~5 frames so the pitch is steady.
+        this.toneEdges ??= new Float64Array(this.edges.length);
+        this.toneSpan ??= new Float64Array(this.edges.length);
+        if (this.toneEdges.length !== this.edges.length) {
+          this.toneEdges = new Float64Array(this.edges.length);
+          this.toneSpan = new Float64Array(this.edges.length);
+        }
+        const onFrac = this.acc[i] / span;
+        if (this.edges[i] === 0) {
+          this.toneEdges[i] = 0;
+          this.toneSpan[i] = 0;
+        }
+        this.toneEdges[i] = this.toneEdges[i] * 0.8 + this.edges[i];
+        this.toneSpan[i] = this.toneSpan[i] * 0.8 + seconds;
+        const freq = this.toneSpan[i] > 0 ? this.toneEdges[i] / 2 / this.toneSpan[i] : 0;
+        const f = freq > 30 ? freq : onFrac > 0.9 ? 2300 : 0; // steady on = active buzzer beep
+        el.hasSignal = f > 0;
+        if (f > 0 && !tone) tone = f;
+      }
+    });
+    this.tone = tone;
+    this.unoEl.led13 = (this.acc13 ?? 0) / span > 0.02;
+    this.acc.fill(0);
+    this.edges.fill(0);
+    this.acc13 = 0;
+    this.frameStart = now;
+
+    this.updateModuleViews();
+    for (const d of this.devices) d.frame?.();
+    this.checkWarnings();
+  }
+
+  updateModuleViews() {
+    for (const part of this.project.parts) {
+      const def = CATALOG[part.type];
+      const el = this.elements.get(part.id);
+      const idx = this.moduleOf.get(part.id);
+      if (idx === undefined) continue;
+      const powered = !!this.sol.results[idx]?.powered;
+      const outputs = this.partElements[idx].outputs;
+      const out = (pin) => outputs.find((o) => o.pin === pin);
+      if (part.type === 'ldr') {
+        el.ledPower = powered;
+        el.ledDO = powered && !out('DO').digital;
+      } else if (part.type === 'sound') {
+        el.ledPower = powered;
+        el.ledSignal = powered && out('DOUT').digital;
+      } else if (el.setState) {
+        el.setState({ powered, ...(def.view?.(part.props, this.state.get(part.id)) ?? {}) });
+      }
+    }
+  }
+
+  checkWarnings() {
+    const w = [];
+    const { results, all } = this.sol;
+    all.forEach((e, i) => {
+      const r = results[i];
+      if (!r) return;
+      const label = e.part ? CATALOG[this.project.parts.find((p) => p.id === e.part).type].label : '';
+      if (e.kind === 'led' && r.current > 0.03) {
+        w.push(`${label}: ${Math.round(r.current * 1000)} mA — it would burn out. Add a 220Ω resistor in series.`);
+      } else if (e.kind === 'src' && typeof e.tag === 'number' && Math.abs(r.current) > 0.04) {
+        w.push(`Pin ${e.tag < 14 ? 'D' + e.tag : 'A' + (e.tag - 14)} is delivering ${Math.round(Math.abs(r.current) * 1000)} mA (max 40 mA). Check for a short or missing resistor.`);
+      } else if (e.kind === 'src' && (e.tag === '5V' || e.tag === '3.3V') && Math.abs(r.current) > 0.5) {
+        w.push(`Short circuit on the ${e.tag} pin!`);
+      } else if (e.kind === 'vsrc' && Math.abs(r.current) > 1) {
+        w.push(`9V battery is short-circuited!`);
+      }
+    });
+    // Keep each warning visible for a while, so a blinking LED doesn't make it flicker.
+    const now = performance.now();
+    this.seenWarnings ??= new Map();
+    for (const msg of w) this.seenWarnings.set(msg.replace(/\d+ mA/g, ''), { msg, at: now });
+    const shown = [];
+    for (const [k, { msg, at }] of this.seenWarnings) {
+      if (now - at > 1500) this.seenWarnings.delete(k);
+      else shown.push(msg);
+    }
+    const key = shown.join('\n');
+    if (key !== this.warningKey) {
+      this.warningKey = key;
+      this.onWarnings?.(shown);
+    }
+  }
+}

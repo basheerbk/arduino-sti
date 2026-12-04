@@ -1,0 +1,885 @@
+import '@wokwi/elements';
+import { CATALOG, PALETTE, createPartElement } from './parts/catalog.js';
+import { Editor, WIRE_COLORS } from './editor/editor.js';
+import { buildNetlist, unoPinNumber } from './circuit/netlist.js';
+import { Engine } from './sim/engine.js';
+import { PROJECTS, DEFAULT_PROJECT } from './projects.js';
+import { createCodeEditor } from './ui/code-editor.js';
+import { h, modal, confirmBox, toast, encodeProject, decodeProject } from './ui/dialogs.js';
+import { icon, renderIcons } from './ui/icons.js';
+
+const $ = (id) => document.getElementById(id);
+const STORAGE_KEY = 'uno-sim-project-v2';
+const LAYOUT_KEY = 'uno-sim-layout';
+const WELCOME_KEY = 'uno-sim-welcome-v1';
+
+const EMPTY_SKETCH = `void setup() {
+  // put your setup code here, to run once:
+
+}
+
+void loop() {
+  // put your main code here, to run repeatedly:
+
+}
+`;
+
+let engine = null;
+let dirty = false;
+let lastProblems = [];
+let runtimeProblem = null;
+
+renderIcons();
+
+// ======================================================================= Circuit editor
+
+const editor = new Editor($('canvas'), {
+  onChange() {
+    dirty = true;
+    save();
+  },
+  onSelect: renderInspector,
+  onInteract(part, key) {
+    engine?.invalidate();
+    if (editor.selection?.id === part.id && key !== 'pressed') renderInspector(editor.selection);
+    if (key !== 'pressed') save();
+  },
+  onHover(info) {
+    const tip = $('pinTip');
+    if (!info) return (tip.hidden = true);
+    tip.textContent = pinLabel(info.part, info.pin);
+    tip.style.left = `${info.x + 14}px`;
+    tip.style.top = `${info.y - 30}px`;
+    tip.hidden = false;
+  },
+});
+
+function pinLabel(part, pin) {
+  if (part.type === 'uno') {
+    const n = unoPinNumber(pin);
+    if (n !== null && n < 14) return `Arduino D${n}${[3, 5, 6, 9, 10, 11].includes(n) ? ' (PWM ~)' : ''}${n === 2 || n === 3 ? ' · interrupt' : ''}`;
+    if (pin.startsWith('GND')) return 'Arduino GND';
+    if (pin.endsWith('.2')) return `Arduino ${pin.slice(0, 2)} (${pin.startsWith('A4') ? 'SDA' : 'SCL'})`;
+    if (pin === 'A4') return 'Arduino A4 (SDA)';
+    if (pin === 'A5') return 'Arduino A5 (SCL)';
+    return `Arduino ${pin}`;
+  }
+  if (part.type === 'breadboard') return `Breadboard ${pin}`;
+  const names = { A: 'Anode (+)', C: 'Cathode (–)', VCC: 'VCC (+5V)', GND: 'GND' };
+  return `${CATALOG[part.type].label} · ${names[pin] ?? pin}`;
+}
+
+// ======================================================================= Code editor
+
+const code = createCodeEditor($('codeHost'), {
+  doc: EMPTY_SKETCH,
+  onChange() {
+    dirty = true;
+    if (engine) $('runNote').hidden = false;
+    if (runtimeProblem) {
+      runtimeProblem = null;
+      renderProblems();
+    }
+    save();
+  },
+  onCheck(res) {
+    lastProblems = res.ok ? [] : res.errors;
+    renderProblems();
+  },
+  onRun: () => (engine ? restart() : start()),
+  onSave: () => saveFile(),
+});
+
+function renderProblems(open) {
+  const list = runtimeProblem ? [...lastProblems, { ...runtimeProblem, runtime: true }] : lastProblems;
+  const badge = $('problemsBadge');
+  const box = $('problems');
+  const n = list.length;
+  badge.className = `badge ${n ? 'err' : 'ok'}`;
+  badge.innerHTML = `${icon(n ? 'alert' : 'check', 13)}<span class="txt">${n ? `${n} problem${n > 1 ? 's' : ''}` : 'No problems'}</span>`;
+  box.innerHTML = '';
+  for (const p of list) {
+    const row = h('button', `problem${p.runtime ? ' runtime' : ''}`, h('span', 'ln', p.runtime ? `line ${p.line} ⚡` : `line ${p.line}`), h('span', null, p.runtime ? `Runtime error: ${p.message}` : p.message));
+    row.onclick = () => code.goto(p.line, p.col ?? 1);
+    box.append(row);
+  }
+  if (!n) box.hidden = true;
+  else if (open) box.hidden = false;
+}
+$('problemsBadge').addEventListener('click', () => {
+  if (!lastProblems.length && !runtimeProblem) return;
+  $('problems').hidden = !$('problems').hidden;
+});
+
+// ======================================================================= Palette
+
+let wireTool = false;
+
+function buildPalette() {
+  const pal = $('palette');
+  for (const group of PALETTE) {
+    const section = h('section', 'pal-group');
+    const grid = h('div', 'pal-grid');
+    section.append(h('h3', null, group.title), grid);
+    for (const type of group.types) {
+      const item = h('div', 'pal-item');
+      item.dataset.type = type;
+      const thumb = h('div', 'pal-thumb');
+      const label = h('div', 'pal-label');
+      if (type === 'wire') {
+        label.textContent = 'Jumper Wire';
+        item.dataset.search = 'jumper wire cable';
+        thumb.innerHTML = `<svg width="52" height="34" viewBox="0 0 52 34"><path d="M5 28 C 14 2, 36 2, 47 25" stroke="#e53935" stroke-width="3.5" fill="none" stroke-linecap="round"/><rect x="1" y="26" width="8" height="6" rx="1" fill="#222"/><rect x="43" y="23" width="8" height="6" rx="1" fill="#222"/></svg>`;
+        item.title = 'Click, then click two pins to connect them';
+        item.addEventListener('click', () => !engine && toggleWireTool());
+      } else {
+        const def = CATALOG[type];
+        label.textContent = def.label;
+        item.dataset.search = `${def.label} ${type} ${def.hint ?? ''}`.toLowerCase();
+        item.title = def.hint ?? def.label;
+        const el = createPartElement(type, { ...def.defaults });
+        thumb.append(el);
+        fitInto(el, thumb);
+        item.draggable = true;
+        item.addEventListener('dragstart', (e) => {
+          if (engine) return e.preventDefault();
+          e.dataTransfer.setData('text/part-type', type);
+        });
+        item.addEventListener('click', () => {
+          if (engine) return toast('Stop the simulation to change the circuit');
+          const c = editor.viewCenter();
+          const n = editor.project.parts.length % 5;
+          editor.addPart(type, c.x + n * 20 - 40, c.y + n * 20 - 40);
+        });
+      }
+      item.append(thumb, label);
+      grid.append(item);
+    }
+    pal.append(section);
+  }
+  pal.append(h('div', 'pal-empty', 'No parts match'));
+  pal.lastChild.hidden = true;
+}
+
+/** Scales a part element to fit its thumbnail box. */
+function fitInto(el, box, pad = 6) {
+  (el.updateComplete ?? Promise.resolve()).then(() =>
+    requestAnimationFrame(() => {
+      const bw = box.clientWidth || 70;
+      const bh = box.clientHeight || 44;
+      if (!el.offsetWidth) return;
+      const s = Math.min((bw - pad) / el.offsetWidth, (bh - pad) / el.offsetHeight, 1.4);
+      el.style.setProperty('--s', s);
+    }),
+  );
+}
+
+$('palSearch').addEventListener('input', (e) => {
+  const q = e.target.value.trim().toLowerCase();
+  let any = false;
+  for (const section of document.querySelectorAll('.pal-group')) {
+    let shown = 0;
+    for (const item of section.querySelectorAll('.pal-item')) {
+      const ok = !q || item.dataset.search.includes(q);
+      item.hidden = !ok;
+      if (ok) shown++;
+    }
+    section.hidden = !shown;
+    any ||= shown > 0;
+  }
+  document.querySelector('.pal-empty').hidden = any;
+});
+
+function toggleWireTool(on = !wireTool) {
+  wireTool = on;
+  document.querySelector('.pal-item[data-type="wire"]')?.classList.toggle('active', on);
+  if (on) editor.select(null);
+  renderInspector(editor.selection);
+}
+
+// ======================================================================= Inspector
+
+function renderInspector(sel) {
+  if (sel) wireTool = false;
+  document.querySelector('.pal-item[data-type="wire"]')?.classList.toggle('active', wireTool);
+  const inspector = $('inspector');
+  inspector.innerHTML = '';
+
+  if (wireTool && !sel) {
+    inspector.hidden = false;
+    inspector.append(
+      h('h4', null, 'Jumper Wire'),
+      h('p', 'desc', 'Click a pin, then another pin to connect them. Click empty space to add a bend. Esc or right-click cancels.'),
+      h('label', 'muted small', 'Wire color'),
+      swatches(editor.wireColor, (c) => {
+        editor.wireColor = c;
+        renderInspector(null);
+      }),
+    );
+    setHint('Click a pin to start a wire.');
+    return;
+  }
+  if (!sel) {
+    inspector.hidden = true;
+    setHint(
+      engine
+        ? 'Running — click buttons and sensors to interact. Select a sensor to change its reading.'
+        : 'Drag parts from the left · click a pin to start a wire · R rotates · Delete removes · Ctrl+Z undoes',
+    );
+    return;
+  }
+  inspector.hidden = false;
+
+  if (sel.kind === 'wire') {
+    const w = editor.project.wires.find((x) => x.id === sel.id);
+    if (!w) return (inspector.hidden = true);
+    const from = pinLabel(editor.part(w.from.part), w.from.pin);
+    const to = pinLabel(editor.part(w.to.part), w.to.pin);
+    const del = h('button', 'btn small danger');
+    del.innerHTML = `${icon('trash', 14)} Delete wire`;
+    del.disabled = !!engine;
+    del.onclick = () => editor.removeWire(w.id);
+    inspector.append(
+      h('h4', null, 'Wire'),
+      h('p', 'desc', `${from}  →  ${to}`),
+      h('label', 'muted small', 'Color'),
+      swatches(w.color, (c) => {
+        editor.wireColor = c;
+        editor.setWireColor(w.id, c);
+        renderInspector(sel);
+      }),
+      h('div', 'actions', del),
+    );
+    setHint('');
+    return;
+  }
+
+  const part = editor.part(sel.id);
+  if (!part) return (inspector.hidden = true);
+  const def = CATALOG[part.type];
+  const title = h('h4', null, def.label);
+  if (engine && def.live?.length) title.append(h('span', 'live-tag', 'LIVE'));
+  inspector.append(title);
+  if (def.hint) inspector.append(h('p', 'desc', def.hint));
+
+  for (const ctl of [...(def.props ?? []), ...(def.live ?? [])]) {
+    const row = h('div', 'row');
+    const value = part.props[ctl.key];
+    if (ctl.type === 'select') {
+      const select = document.createElement('select');
+      for (const opt of ctl.options) {
+        const [val, text] = Array.isArray(opt) ? opt : [opt, opt];
+        const o = new Option(text, JSON.stringify(val));
+        o.selected = val === value;
+        select.add(o);
+      }
+      select.onchange = () => {
+        editor.setProp(part.id, ctl.key, JSON.parse(select.value));
+        engine?.invalidate();
+      };
+      row.append(h('label', null, ctl.label), select);
+    } else if (ctl.type === 'range') {
+      const out = h('span', null, String(value));
+      const input = document.createElement('input');
+      Object.assign(input, { type: 'range', min: ctl.min, max: ctl.max, step: ctl.step, value });
+      input.oninput = () => {
+        out.textContent = input.value;
+        part.props[ctl.key] = Number(input.value);
+        const el = editor.elements.get(part.id);
+        def.apply?.(el, part.props);
+        el.setState?.(def.view?.(part.props, editor.runtime.get(part.id)) ?? { [ctl.key]: part.props[ctl.key] });
+        engine?.invalidate();
+      };
+      input.onchange = () => save();
+      row.append(h('label', null, ctl.label, out), input);
+    } else if (ctl.type === 'checkbox') {
+      row.className = 'row check';
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.checked = !!value;
+      input.id = `chk-${ctl.key}`;
+      input.onchange = () => {
+        part.props[ctl.key] = input.checked;
+        editor.elements.get(part.id).setState?.({ [ctl.key]: input.checked });
+        engine?.invalidate();
+        save();
+      };
+      const lab = h('label', null, ctl.label);
+      lab.htmlFor = input.id;
+      row.append(input, lab);
+    } else if (ctl.type === 'button') {
+      const b = h('button', 'btn', ctl.label);
+      b.onclick = () => {
+        editor.runtime.get(part.id).clapUntil = performance.now() + 150;
+        engine?.invalidate();
+      };
+      row.append(b);
+    }
+    inspector.append(row);
+  }
+
+  if (part.type !== 'uno') {
+    const rot = h('button', 'btn small');
+    rot.innerHTML = `${icon('rotate', 14)} Rotate`;
+    rot.title = 'Rotate (R)';
+    const del = h('button', 'btn small danger');
+    del.innerHTML = `${icon('trash', 14)} Delete`;
+    del.title = 'Delete (Del)';
+    rot.disabled = del.disabled = !!engine;
+    rot.onclick = () => editor.rotatePart(part.id);
+    del.onclick = () => editor.removePart(part.id);
+    inspector.append(h('div', 'actions', rot, del));
+  }
+  setHint('');
+}
+
+function swatches(current, onPick) {
+  const box = h('div', 'swatches');
+  for (const c of WIRE_COLORS) {
+    const b = h('button', `swatch${c === current ? ' active' : ''}`);
+    b.style.background = c;
+    b.title = c;
+    b.onclick = () => onPick(c);
+    box.append(b);
+  }
+  return box;
+}
+
+function setHint(text) {
+  $('hint').textContent = text;
+}
+
+// ======================================================================= Projects
+
+const projectName = $('projectName');
+
+function currentProject() {
+  return { version: 2, name: projectName.value.trim() || 'Untitled project', code: code.value, ...editor.toJSON() };
+}
+
+let saveTimer = 0;
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(currentProject()));
+    } catch {}
+  }, 300);
+}
+
+async function loadProject(p, name) {
+  if (engine) stop();
+  projectName.value = p.name ?? name ?? 'Untitled project';
+  code.value = p.code ?? EMPTY_SKETCH;
+  runtimeProblem = null;
+  clearSerial();
+  await editor.load({ parts: p.parts, wires: p.wires });
+  requestAnimationFrame(() => editor.fit());
+  dirty = false;
+  save();
+  renderInspector(null);
+}
+
+async function confirmReplace(what) {
+  if (!dirty) return true;
+  return confirmBox(`${what}\nYour current project will be replaced — use Save first if you want to keep a copy.`, {
+    title: 'Replace current project?',
+    ok: 'Replace',
+  });
+}
+
+projectName.addEventListener('input', () => {
+  dirty = true;
+  save();
+});
+projectName.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') projectName.blur();
+});
+
+$('newProject').addEventListener('click', async () => {
+  if (!(await confirmReplace('Start a new empty project?'))) return;
+  await loadProject({ name: 'Untitled project', code: EMPTY_SKETCH, parts: [{ id: 'uno', type: 'uno', x: 300, y: 300, rot: 0, props: {} }], wires: [] });
+  toast('New project');
+});
+
+function slug(s) {
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'arduino-project';
+}
+
+function saveFile() {
+  const p = currentProject();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(p, null, 2)], { type: 'application/json' }));
+  a.download = `${slug(p.name)}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  dirty = false;
+  toast(`Downloaded ${a.download}`, 'ok');
+}
+$('saveProject').addEventListener('click', saveFile);
+
+$('openProject').addEventListener('click', () => $('projectFile').click());
+$('projectFile').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const text = await file.text();
+    if (file.name.toLowerCase().endsWith('.ino')) {
+      code.value = text;
+      dirty = true;
+      save();
+      toast(`Loaded ${file.name} into the code editor (circuit unchanged)`, 'ok');
+      return;
+    }
+    const p = JSON.parse(text);
+    if (!Array.isArray(p.parts) || !Array.isArray(p.wires)) throw new Error('not a simulator project file');
+    if (!(await confirmReplace(`Open "${file.name}"?`))) return;
+    await loadProject(p, file.name.replace(/\.json$/i, ''));
+    toast(`Opened ${file.name}`, 'ok');
+  } catch (err) {
+    toast(`Could not open ${file.name}: ${err.message}`, 'error', 4000);
+  }
+});
+
+// ---------- share link
+
+$('shareProject').addEventListener('click', async () => {
+  let url;
+  try {
+    url = `${location.origin}${location.pathname}#p=${await encodeProject(currentProject())}`;
+  } catch {
+    return toast('Sharing needs a newer browser', 'error');
+  }
+  const input = h('input');
+  input.value = url;
+  input.readOnly = true;
+  const copy = h('button', 'btn primary');
+  copy.innerHTML = `${icon('copy', 14)} Copy`;
+  const doCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      toast('Link copied to the clipboard', 'ok');
+    } catch {
+      input.select();
+      toast('Press Ctrl+C to copy the link');
+    }
+  };
+  copy.onclick = doCopy;
+  modal(
+    [
+      h('p', 'confirm-text', 'Anyone with this link gets a copy of your circuit and code. The project lives inside the link itself — nothing is uploaded.'),
+      h('div', 'share-row', input, copy),
+    ],
+    { title: 'Share project', className: 'small' },
+  );
+  input.addEventListener('focus', () => input.select());
+  doCopy();
+});
+
+// ---------- examples gallery
+
+function openGallery() {
+  const grid = h('div', 'gallery');
+  for (const name of Object.keys(PROJECTS)) {
+    const p = PROJECTS[name]();
+    const kinds = [...new Set(p.parts.map((x) => x.type).filter((t) => t !== 'uno' && t !== 'breadboard' && t !== 'resistor'))];
+    const main = kinds[kinds.length > 1 && kinds[0] === 'lcd' ? 1 : 0] ?? 'led';
+    const desc = (/^\/\/\s*(.+)$/m.exec(p.code)?.[1] ?? '').replace(/\.$/, '');
+    const thumb = h('div', 'card-thumb');
+    const el = createPartElement(main, { ...CATALOG[main].defaults });
+    thumb.append(el);
+    const card = h(
+      'button',
+      'card',
+      thumb,
+      h('div', 'card-body', h('h3', null, name), h('p', null, desc), h('div', 'chips', ...kinds.map((k) => h('span', 'chip', CATALOG[k].label)))),
+    );
+    card.onclick = async () => {
+      m.close();
+      if (!(await confirmReplace(`Load the "${name}" example?`))) return;
+      await loadProject(PROJECTS[name](), name);
+      toast(`Loaded “${name}” — press Start Simulation`, 'ok');
+    };
+    grid.append(card);
+  }
+  const m = modal([h('p', 'gallery-intro', 'Each example is a ready circuit with its sketch. Pick one, then press Start Simulation.'), grid], {
+    title: 'Examples',
+    wide: true,
+  });
+  for (const t of m.el.querySelectorAll('.card-thumb')) fitInto(t.firstChild, t, 18);
+}
+$('examplesBtn').addEventListener('click', openGallery);
+
+// ======================================================================= Simulation
+
+function setRunUi(running) {
+  const btn = $('run');
+  btn.classList.toggle('running', running);
+  btn.innerHTML = running ? `${icon('stop', 15)}<span class="lbl">Stop</span>` : `${icon('play', 16)}<span class="lbl">Start Simulation</span>`;
+  btn.title = running ? 'Stop the simulation' : 'Start the simulation (Ctrl+Enter)';
+  $('restart').hidden = !running;
+  $('runPill').hidden = !running;
+  $('runPill').classList.remove('error');
+  $('stage').classList.toggle('running', running);
+  $('runNote').hidden = true;
+  document.querySelector('.palette').classList.toggle('locked-palette', running);
+}
+
+function start() {
+  if (engine) stop();
+  const res = code.check();
+  if (!res.ok) {
+    renderProblems(true);
+    const btn = $('run');
+    btn.classList.remove('shake');
+    void btn.offsetWidth;
+    btn.classList.add('shake');
+    const n = res.errors.length;
+    toast(`Fix ${n === 1 ? 'the problem' : `${n} problems`} in the sketch first`, 'error');
+    code.goto(res.errors[0].line, res.errors[0].col);
+    return;
+  }
+  runtimeProblem = null;
+  code.clearRuntimeError();
+  renderProblems();
+  run(res);
+}
+
+function run(program) {
+  clearSerial();
+  const netlist = buildNetlist(editor.project, { pins: (p) => editor.pins(p) });
+  const unoEl = editor.elements.get('uno');
+  let speedAvg = 1;
+  let prevSec = 0;
+  let hintShown = false;
+  engine = new Engine({
+    program,
+    project: editor.project,
+    netlist,
+    elements: editor.elements,
+    state: editor.runtime,
+    onSerial,
+    onWarnings: showWarnings,
+    onError(err) {
+      runtimeProblem = err;
+      code.showRuntimeError(err);
+      renderProblems(true);
+      toast(`Runtime error on line ${err.line}: ${err.message}`, 'error', 5000);
+      stop();
+      $('runPill').hidden = false;
+      $('runPill').classList.add('error');
+      $('simTime').textContent = `Stopped · line ${err.line}`;
+    },
+    onFrame(eng, dt) {
+      unoEl.ledTX = performance.now() < txUntil;
+      setTone(eng.tone ?? 0);
+      const sec = eng.seconds;
+      if (dt > 0) speedAvg = speedAvg * 0.95 + ((sec - prevSec) / (dt / 1000)) * 0.05;
+      prevSec = sec;
+      const pct = Math.round(speedAvg * 100);
+      $('simTime').textContent = `${sec.toFixed(1)} s${pct < 95 ? ` · ${pct}%` : ''}`;
+      if (!hintShown && eng.mcu.serialWithoutBegin) {
+        hintShown = true;
+        const hintEl = $('serialHint');
+        hintEl.innerHTML = 'Your sketch prints to Serial, but <code>Serial.begin(9600);</code> is never called — add it to <code>setup()</code>.';
+        hintEl.hidden = false;
+      }
+    },
+  });
+  unoEl.ledPower = true;
+  editor.setLocked(true);
+  setRunUi(true);
+  engine.start();
+  renderInspector(editor.selection);
+}
+
+function stop() {
+  if (!engine) return;
+  engine.stop();
+  engine = null;
+  setTone(0);
+  showWarnings([]);
+  editor.setLocked(false);
+  setRunUi(false);
+  // Rebuild the parts so every LED, display and motor goes back to its idle look.
+  const sel = editor.selection;
+  editor.load(editor.toJSON(), { keepHistory: true }).then(() => {
+    if (sel) editor.select(sel);
+    renderInspector(editor.selection);
+  });
+}
+
+function restart() {
+  stop();
+  start();
+}
+
+$('run').addEventListener('click', () => (engine ? stop() : start()));
+$('restart').addEventListener('click', restart);
+
+function showWarnings(list) {
+  const box = $('warnings');
+  box.hidden = !list.length;
+  box.innerHTML = '';
+  for (const w of list) box.append(h('div', null, `⚠ ${w}`));
+}
+
+// ======================================================================= Serial monitor
+
+const serialOut = $('serialOut');
+let serialText = '';
+let atLineStart = true;
+let txUntil = 0;
+let serialPending = false;
+const MAX_SERIAL = 40000;
+
+function onSerial(text, at) {
+  txUntil = performance.now() + 60;
+  text = text.replace(/\r/g, '');
+  if ($('timestamps').checked) {
+    const ts = `${(at ?? engine?.seconds ?? 0).toFixed(3).padStart(8)} → `;
+    let out = '';
+    for (const ch of text) {
+      if (atLineStart) out += ts;
+      out += ch;
+      atLineStart = ch === '\n';
+    }
+    text = out;
+  } else if (text.length) atLineStart = text.endsWith('\n');
+  serialText += text;
+  if (serialText.length > MAX_SERIAL) serialText = serialText.slice(-MAX_SERIAL * 0.75);
+  if (!serialPending) {
+    serialPending = true;
+    requestAnimationFrame(flushSerial);
+  }
+}
+
+function flushSerial() {
+  serialPending = false;
+  serialOut.textContent = serialText;
+  if ($('autoscroll').checked) serialOut.scrollTop = serialOut.scrollHeight;
+}
+
+function clearSerial() {
+  serialText = '';
+  atLineStart = true;
+  serialOut.textContent = '';
+  $('serialHint').hidden = true;
+}
+
+$('serialForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const input = $('serialInput');
+  if (!engine) return toast('Start the simulation first, then send serial data');
+  const end = { nl: '\n', none: '', crlf: '\r\n' }[$('lineEnding').value];
+  engine.sendSerial(input.value + end);
+  input.value = '';
+});
+$('clearSerial').addEventListener('click', clearSerial);
+
+// ======================================================================= Buzzer sound
+
+let audio = null;
+let soundOn = false;
+
+$('sound').addEventListener('click', () => {
+  soundOn = !soundOn;
+  const b = $('sound');
+  b.innerHTML = icon(soundOn ? 'soundOn' : 'soundOff');
+  b.classList.toggle('on', soundOn);
+  b.title = `Buzzer sound: ${soundOn ? 'on' : 'off'}`;
+  if (soundOn && !audio) {
+    const ctx = new AudioContext();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'square';
+    gain.gain.value = 0;
+    osc.connect(gain).connect(ctx.destination);
+    osc.start();
+    audio = { ctx, osc, gain };
+  }
+  if (!soundOn) setTone(0);
+  toast(soundOn ? 'Buzzer sound on' : 'Buzzer sound off');
+});
+
+function setTone(freq) {
+  if (!audio) return;
+  const t = audio.ctx.currentTime;
+  if (soundOn && freq > 0) {
+    audio.osc.frequency.setTargetAtTime(freq, t, 0.005);
+    audio.gain.gain.setTargetAtTime(0.04, t, 0.005);
+  } else {
+    audio.gain.gain.setTargetAtTime(0, t, 0.005);
+  }
+}
+
+// ======================================================================= Layout: panels & resizing
+
+const layout = $('layout');
+const prefs = (() => {
+  try {
+    return JSON.parse(localStorage.getItem(LAYOUT_KEY)) ?? {};
+  } catch {
+    return {};
+  }
+})();
+const savePrefs = () => localStorage.setItem(LAYOUT_KEY, JSON.stringify(prefs));
+if (prefs.sideW) layout.style.setProperty('--side-w', `${prefs.sideW}px`);
+if (prefs.serialH) $('serialPanel').style.flexBasis = `${prefs.serialH}px`;
+if (prefs.codeHidden || matchMedia('(max-width: 760px)').matches) layout.classList.add('code-hidden');
+$('toggleCode').classList.toggle('on', !layout.classList.contains('code-hidden'));
+
+$('toggleCode').addEventListener('click', () => {
+  layout.classList.toggle('code-hidden');
+  const hidden = layout.classList.contains('code-hidden');
+  $('toggleCode').classList.toggle('on', !hidden);
+  prefs.codeHidden = hidden;
+  savePrefs();
+});
+
+function dragResize(handle, onMove) {
+  handle.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    handle.setPointerCapture(e.pointerId);
+    handle.classList.add('dragging');
+    document.body.classList.add('resizing');
+    const move = (ev) => onMove(ev);
+    const up = () => {
+      handle.classList.remove('dragging');
+      document.body.classList.remove('resizing');
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', up);
+      savePrefs();
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up);
+  });
+}
+dragResize($('vsplit'), (e) => {
+  const w = Math.round(Math.min(Math.max(window.innerWidth - e.clientX, 300), window.innerWidth * 0.6));
+  layout.style.setProperty('--side-w', `${w}px`);
+  prefs.sideW = w;
+});
+dragResize($('hsplit'), (e) => {
+  const side = $('side').getBoundingClientRect();
+  const hgt = Math.round(Math.min(Math.max(side.bottom - e.clientY - 8, 110), side.height - 160));
+  $('serialPanel').style.flexBasis = `${hgt}px`;
+  prefs.serialH = hgt;
+});
+
+$('zoomIn').addEventListener('click', () => editor.zoomBy(1.2));
+$('zoomOut').addEventListener('click', () => editor.zoomBy(1 / 1.2));
+$('zoomFit').addEventListener('click', () => editor.fit());
+
+// ======================================================================= Help & welcome
+
+function openHelp() {
+  const libs = [
+    ['Servo.h', 'Servo · attach, write, read'],
+    ['LiquidCrystal_I2C.h', 'LCD 16×2 · init, backlight, setCursor, print, createChar'],
+    ['DHT.h', 'DHT11 · begin, readTemperature, readHumidity'],
+    ['Stepper.h', 'Stepper · setSpeed, step'],
+    ['NewPing.h', 'HC-SR04 · ping_cm, ping_median'],
+    ['Wire.h', 'I2C · beginTransmission, write, endTransmission'],
+  ];
+  const keys = [
+    ['Ctrl + Enter', 'Start / restart the simulation'],
+    ['Ctrl + S', 'Download the project'],
+    ['Ctrl + Z / Ctrl + Y', 'Undo / redo circuit changes'],
+    ['R', 'Rotate the selected part'],
+    ['Delete', 'Remove the selected part or wire'],
+    ['Esc', 'Cancel the wire you are drawing'],
+    ['Mouse wheel', 'Zoom · drag empty space to pan'],
+    ['Ctrl + Space', 'Code suggestions'],
+  ];
+  const box = h(
+    'div',
+    'help',
+    h('h3', null, 'How it works'),
+    h('p', null, 'Your sketch runs right here in the browser — no upload and no compiler. The simulator understands the Arduino language and the libraries for the parts in this kit, and checks your code as you type. Ints are 16-bit and floats 32-bit, just like on a real Uno.'),
+    h('h3', null, 'Libraries you can #include'),
+    h('div', 'lib-grid', ...libs.map(([n, d]) => h('div', 'lib', h('b', null, n), d))),
+    h('h3', null, 'Built in'),
+    h('p', null, 'pinMode, digitalWrite/Read, analogRead/Write (PWM), delay, millis, micros, tone, pulseIn, attachInterrupt, map, constrain, random, math functions, Serial (print, read, parseInt…), String, arrays, sprintf and dtostrf.'),
+    h('h3', null, 'Not available'),
+    h('p', null, 'Other libraries, pointers (except char* text), structs and classes. The simulator tells you when something isn’t supported.'),
+    h('h3', null, 'Keyboard'),
+    h('div', 'keys', ...keys.flatMap(([k, d]) => [h('span', null, ...k.split(' / ').flatMap((x, i) => [i ? ' / ' : '', h('kbd', null, x)])), h('span', null, d)])),
+  );
+  modal(box, { title: 'Help' });
+}
+$('helpBtn').addEventListener('click', openHelp);
+
+function showWelcome() {
+  const go = h('button', 'btn primary', 'Browse examples');
+  const later = h('button', 'btn', 'Start building');
+  const step = (n, title, text) => h('div', 'step', h('span', 'n', String(n)), h('b', null, title), h('span', null, text));
+  const m = modal(
+    h(
+      'div',
+      'welcome',
+      h('h2', null, 'Welcome to the Uno Simulator'),
+      h('p', null, 'Build circuits with the parts from your kit and run Arduino code instantly — right in the browser.'),
+      h(
+        'div',
+        'steps',
+        step(1, 'Add parts', 'Drag components from the left onto the board.'),
+        step(2, 'Wire them', 'Click a pin, then another pin, to connect a jumper wire.'),
+        step(3, 'Run', 'Write your sketch and press Start Simulation.'),
+      ),
+      h('div', 'modal-actions', later, go),
+    ),
+    { className: 'small', onClose: () => localStorage.setItem(WELCOME_KEY, '1') },
+  );
+  go.onclick = () => {
+    m.close();
+    openGallery();
+  };
+  later.onclick = () => m.close();
+}
+
+// ======================================================================= Keyboard
+
+window.addEventListener('keydown', (e) => {
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && e.key === 'Enter') {
+    e.preventDefault();
+    engine ? restart() : start();
+  } else if (mod && e.key.toLowerCase() === 's') {
+    e.preventDefault();
+    saveFile();
+  } else if (e.key === '?' && !e.target.closest('input, textarea, select, .cm-editor')) {
+    openHelp();
+  }
+});
+
+// ======================================================================= Boot
+
+buildPalette();
+
+async function boot() {
+  const hash = location.hash;
+  if (hash.startsWith('#p=')) {
+    try {
+      const p = await decodeProject(hash.slice(3));
+      history.replaceState(null, '', location.pathname + location.search);
+      await loadProject(p);
+      toast(`Opened shared project “${projectName.value}”`, 'ok', 3500);
+      localStorage.setItem(WELCOME_KEY, '1');
+      return;
+    } catch {
+      toast('That share link is damaged or incomplete', 'error', 4000);
+    }
+  }
+  let saved = null;
+  try {
+    saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+  } catch {}
+  if (saved?.parts?.length) await loadProject(saved);
+  else await loadProject(PROJECTS[DEFAULT_PROJECT](), DEFAULT_PROJECT);
+  if (!localStorage.getItem(WELCOME_KEY)) showWelcome();
+}
+boot();
+
+window.sim = { editor, code, get engine() { return engine; }, start, stop }; // handy for debugging in the console
