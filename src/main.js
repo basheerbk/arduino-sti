@@ -991,4 +991,4 @@ async function boot() {
 }
 boot();
 
-window.sim = { editor, code, get engine() { return engine; }, start, stop }; // handy for debugging in the console
+window.sim = { editor, code, get engine() { return engine; }, start, stop, loadProject }; // for debugging and scripted screenshots

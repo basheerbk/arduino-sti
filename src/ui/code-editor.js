@@ -2,9 +2,9 @@
 // live error checking (the same translator that runs the sketch reports the problems).
 import {
   EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection,
-  dropCursor, highlightSpecialChars, rectangularSelection,
+  dropCursor, highlightSpecialChars, rectangularSelection, Decoration,
 } from '@codemirror/view';
-import { EditorState, Annotation } from '@codemirror/state';
+import { EditorState, Annotation, StateEffect, StateField } from '@codemirror/state';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { cpp } from '@codemirror/lang-cpp';
 import { syntaxHighlighting, HighlightStyle, indentOnInput, bracketMatching, foldGutter, foldKeymap, indentUnit } from '@codemirror/language';
@@ -15,6 +15,18 @@ import { tags as t } from '@lezer/highlight';
 import { compile, LIB_META, KNOWN_NAMES } from '../arduino/compiler.js';
 
 const External = Annotation.define();
+
+// Highlighted ranges ("look here" marks, e.g. the numbers a lesson changes). Cleared on any edit.
+const setMarks = StateEffect.define();
+const markDeco = Decoration.mark({ class: 'cm-flash' });
+const marksField = StateField.define({
+  create: () => Decoration.none,
+  update(deco, tr) {
+    for (const e of tr.effects) if (e.is(setMarks)) return Decoration.set(e.value.map(([a, b]) => markDeco.range(a, b)), true);
+    return tr.docChanged ? Decoration.none : deco;
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
 
 // ---------------------------------------------------------------- theme
 
@@ -38,6 +50,7 @@ const theme = EditorView.theme(
     '.cm-completionDetail': { color: '#8a99a8', fontStyle: 'normal', marginLeft: '10px' },
     '.cm-completionInfo': { padding: '8px 10px', fontFamily: 'var(--sans)', fontSize: '12.5px', lineHeight: '1.45', maxWidth: '300px' },
     '.cm-diagnostic': { padding: '6px 10px', fontFamily: 'var(--sans)', fontSize: '12.5px' },
+    '.cm-flash': { backgroundColor: 'rgba(45, 212, 191, 0.28)', outline: '1.5px solid #2dd4bf', borderRadius: '3px' },
     '.cm-diagnostic-error': { borderLeft: '3px solid var(--err)' },
     '.cm-lintRange-error': { backgroundImage: 'none', textDecoration: 'underline wavy var(--err)', textUnderlineOffset: '3px' },
     '.cm-lint-marker-error': { content: 'none' },
@@ -281,6 +294,7 @@ export function createCodeEditor(parent, { doc = '', onChange, onCheck, onRun, o
         theme,
         lint,
         lintGutter(),
+        marksField,
         keymap.of([
           { key: 'Mod-Enter', run: () => (onRun?.(), true) },
           { key: 'Mod-s', run: () => (onSave?.(), true), preventDefault: true },
@@ -303,6 +317,16 @@ export function createCodeEditor(parent, { doc = '', onChange, onCheck, onRun, o
 
   return {
     view,
+    /** Highlights every occurrence of `text` (or [from, to] ranges); highlight() with nothing clears. */
+    highlight(what) {
+      let ranges = [];
+      if (typeof what === 'string' && what) {
+        const doc = view.state.doc.toString();
+        for (let i = doc.indexOf(what); i >= 0; i = doc.indexOf(what, i + what.length)) ranges.push([i, i + what.length]);
+      } else if (Array.isArray(what)) ranges = what;
+      view.dispatch({ effects: setMarks.of(ranges) });
+      return ranges.length;
+    },
     get value() {
       return view.state.doc.toString();
     },
