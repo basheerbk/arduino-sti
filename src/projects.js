@@ -494,3 +494,6 @@ void loop() {}
 };
 
 export const DEFAULT_PROJECT = 'Blink LED (breadboard)';
+
+// Shared with scripts/course/* (course screenshot circuits)
+export { Builder, breadboard, mid, vhv, around, sideDown, UX, UY, P, RED, BLACK, BLUE, GREEN, YELLOW, ORANGE, PURPLE };

@@ -2,7 +2,7 @@
 // Uses the installed Edge (or Chrome) in headless mode over the DevTools protocol — no extra packages.
 //
 //   node scripts/capture-screens.mjs            all shots
-//   node scripts/capture-screens.mjs c01 parts  only shots whose file name starts with these
+//   node scripts/capture-screens.mjs c01 parts  only shots whose file name starts with these (or groups)
 //
 // Output: simulator-screens/<group>/<file>.png
 import { spawn } from 'node:child_process';
@@ -68,6 +68,39 @@ const unoOnly = (code, name) => ({
 });
 
 // ---------------------------------------------------------------- shots
+
+// LED brightness is averaged over each frame, so a frame where an LED switched part-way through
+// shows it half lit. A shot waits for a frame where the LEDs that should be on are steadily on
+// (red reaches 1, green and yellow about 0.75 through 220 Ω) and every other LED is fully off.
+const lit = (id) => `sim.editor.elements.get('${id}').brightness > 0.6`;
+const dark = (id) => `sim.editor.elements.get('${id}').brightness === 0`;
+
+/** The buzzer's music note loops every 1.5 s and is fully visible from 10 % to 75 % of it: wait for the middle. */
+const noteShowing = (p, id) =>
+  p.waitFor(`(() => { const a = sim.editor.elements.get('${id}').shadowRoot.getAnimations()[0]; const t = a && a.currentTime % 1500; return t > 400 && t < 900; })()`);
+
+/** wiring / running / code shots for a course circuit from scripts/course/. */
+const course = (cls, slug, running, { codeFont = 19 } = {}) => {
+  const shot = (kind, run) => ({ file: `${cls}-${slug}-${kind}`, group: cls, run });
+  return [
+    shot('wiring', async (p) => {
+      await p.load(await p.circuit(cls), { side: 640 });
+      await p.fit(0.9);
+    }),
+    shot('running', async (p) => {
+      const c = await p.circuit(cls);
+      await p.load(c, { side: 640 });
+      await p.fit(0.9);
+      await p.eval(() => sim.start());
+      await p.waitFor('sim.engine && sim.engine.running');
+      await running(p, c.ids);
+    }),
+    shot('code', async (p) => {
+      await p.load(await p.circuit(cls), { side: 1000, big: codeFont, noSerial: true });
+      await p.fit(0.88);
+    }),
+  ];
+};
 // Each shot: { file, group, run: async (page) => clip|undefined }
 
 const PARTS = [
@@ -159,6 +192,26 @@ const SHOTS = [
       await p.fit(type === 'breadboard' || type === 'uno' ? 0.72 : 0.5);
     },
   })),
+  // Module 1: each class gets wiring (not running), running (output on) and code shots.
+  ...course('c02', 'led-breadboard', (p, ids) => p.freezeWhen(lit(ids.led))),
+  ...course('c03', 'traffic-light', (p, ids) => p.freezeWhen(`${lit(ids.green)} && ${dark(ids.yellow)} && ${dark(ids.red)}`)),
+  ...course('c04', 'led-chaser', (p, ids) => {
+    const others = Object.values(ids.leds).filter((id) => id !== ids.middle);
+    return p.freezeWhen([lit(ids.middle), ...others.map(dark)].join(' && '));
+  }),
+  ...course('c05', 'push-button', async (p, ids) => {
+    await p.press(ids.button);
+    await p.freezeWhen(lit(ids.led));
+  }),
+  ...course('c06', 'passive-buzzer', async (p, ids) => {
+    await p.freezeWhen(`sim.editor.elements.get('${ids.buzzer}').hasSignal === true`);
+    await noteShowing(p, ids.buzzer);
+  }),
+  ...course('c07', 'pedestrian-crossing', async (p, ids) => {
+    await p.press(ids.button);
+    await p.freezeWhen(`${lit(ids.red)} && ${dark(ids.yellow)} && ${dark(ids.green)} && sim.editor.elements.get('${ids.buzzer}').hasSignal === true`, 12000);
+    await noteShowing(p, ids.buzzer);
+  }, { codeFont: 18 }), // 18 px so all 32 lines fit
 ];
 
 // ---------------------------------------------------------------- DevTools protocol
@@ -205,8 +258,8 @@ class Page {
       css.id = 'capture-css';
       css.textContent = `
         #hint, .pin-tip, .toasts, .cm-cursor, .cm-tooltip { display: none !important; }
-        body.cap-big .cm-editor { font-size: 19px !important; }
-        body.cap-big .cm-gutters { font-size: 17px !important; }
+        body.cap-big .cm-editor { font-size: var(--cap-font, 19px) !important; }
+        body.cap-big .cm-gutters { font-size: calc(var(--cap-font, 19px) - 2px) !important; }
         body.cap-nopal .palette { visibility: hidden !important; overflow: hidden !important; border: 0 !important; }
         body.cap-nopal .layout { --pal-w: 0px !important; }
       `;
@@ -214,25 +267,29 @@ class Page {
     });
   }
   /** Loads a project and sets up the panels. */
-  async load(project, { side = 520, big = false, codeHidden = false, paletteHidden = false } = {}) {
+  async load(project, { side = 520, big = false, codeHidden = false, paletteHidden = false, noSerial = false } = {}) {
     await this.eval(
-      async (project, side, big, codeHidden, paletteHidden) => {
+      async (project, side, big, codeHidden, paletteHidden, noSerial) => {
         sim.stop();
         document.querySelector('.modal-close')?.click();
         await sim.loadProject(project);
         const layout = document.getElementById('layout');
         layout.style.setProperty('--side-w', `${side}px`);
         layout.classList.toggle('code-hidden', codeHidden);
-        document.body.classList.toggle('cap-big', big);
+        document.body.classList.toggle('cap-big', !!big);
+        document.body.style.setProperty('--cap-font', `${typeof big === 'number' ? big : 19}px`);
         document.body.classList.toggle('cap-nopal', paletteHidden);
-        document.getElementById('serialPanel').style.flexBasis = '170px';
+        const serial = document.getElementById('serialPanel');
+        serial.style.flexBasis = '170px';
+        serial.style.display = noSerial ? 'none' : '';
+        document.getElementById('hsplit').style.display = noSerial ? 'none' : '';
         sim.editor.select(null);
         sim.code.highlight();
         sim.code.view.contentDOM.blur();
         document.activeElement?.blur?.();
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       },
-      project, side, big, codeHidden, paletteHidden,
+      project, side, big, codeHidden, paletteHidden, noSerial,
     );
     await sleep(400);
   }
@@ -260,6 +317,42 @@ class Page {
       ed.applyView();
     }, frac);
     await sleep(250);
+  }
+  /** Builds a course circuit in the page (scripts/course/module1.js). */
+  async circuit(key) {
+    return this.eval(async (key) => {
+      const { CIRCUITS } = await import('/scripts/course/module1.js');
+      return CIRCUITS[key]();
+    }, key);
+  }
+  /** Presses and holds a push button or button module. */
+  async press(id) {
+    await this.eval((id) => {
+      const el = sim.editor.elements.get(id);
+      el.setState({ pressed: true });
+      el.dispatchEvent(new Event('button-press'));
+    }, id);
+  }
+  /** Lets the running simulation go on until `expr` holds, then freezes it on that frame. */
+  async freezeWhen(expr, ms = 8000, minSeconds = 0.5) {
+    await this.eval(async (expr, ms, minSeconds) => {
+      const test = new Function(`return (${expr});`);
+      const cond = () => sim.engine.seconds >= minSeconds && test(); // so the timer doesn't read 0.0 s
+      const e = sim.engine;
+      await new Promise((resolve, reject) => {
+        const prev = e.onFrame;
+        const timer = setTimeout(() => { e.onFrame = prev; reject(new Error(`timed out waiting for: ${expr}`)); }, ms);
+        e.onFrame = (...a) => {
+          prev?.(...a);
+          if (!cond()) return;
+          clearTimeout(timer);
+          e.stop(); // halts the clock; the parts keep showing this frame
+          e.onFrame = prev;
+          resolve();
+        };
+      });
+    }, expr, ms, minSeconds);
+    await sleep(300);
   }
   async startAndWait(expr) {
     await this.eval(() => sim.start());
