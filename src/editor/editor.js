@@ -252,6 +252,44 @@ export class Editor {
     part.y += snap(p0.y) - p0.y;
   }
 
+  /**
+   * What travels with a dragged part: for a breadboard, every part plugged into its holes,
+   * plus the bends of wires that run only between those parts.
+   */
+  dragGroup(part) {
+    const riders = [];
+    if (part.type === 'breadboard' && this.netlist) {
+      const ids = new Set();
+      for (const [pinK, holeK] of this.netlist.plugged) {
+        if (holeK.startsWith(`${part.id}:`)) ids.add(pinK.slice(0, pinK.indexOf(':')));
+      }
+      ids.delete(part.id);
+      for (const id of ids) {
+        const r = this.part(id);
+        if (r) riders.push({ part: r, ox: r.x, oy: r.y });
+      }
+    }
+    const inGroup = new Set([part.id, ...riders.map((r) => r.part.id)]);
+    const bends = this.project.wires
+      .filter((w) => w.points.length && inGroup.has(w.from.part) && inGroup.has(w.to.part))
+      .map((w) => ({ wire: w, points: w.points.map(([x, y]) => [x, y]) }));
+    return { riders, bends };
+  }
+
+  /** Places a dragged part and shifts its riders and wire bends by the same amount. */
+  moveGroup(drag) {
+    const dx = drag.part.x - drag.ox;
+    const dy = drag.part.y - drag.oy;
+    this.placeWrapper(drag.part);
+    for (const r of drag.riders ?? []) {
+      r.part.x = r.ox + dx;
+      r.part.y = r.oy + dy;
+      this.placeWrapper(r.part);
+    }
+    for (const b of drag.bends ?? []) b.wire.points = b.points.map(([x, y]) => [x + dx, y + dy]);
+    this.redrawWires();
+  }
+
   /** Pins of a part in world coordinates. */
   pins(part) {
     const el = this.elements.get(part.id);
@@ -489,11 +527,9 @@ export class Editor {
         if (touches.size === 2) {
           // A second finger turns whatever the first one started into a pinch.
           if (drag?.kind === 'part' && this.dragMoved) {
-            const p = drag.part;
-            p.x = drag.ox;
-            p.y = drag.oy;
-            this.placeWrapper(p);
-            this.redrawWires();
+            drag.part.x = drag.ox;
+            drag.part.y = drag.oy;
+            this.moveGroup(drag);
           }
           drag = null;
           this.dragMoved = false;
@@ -538,7 +574,7 @@ export class Editor {
         // Knob of the potentiometer: let it turn instead of dragging the part
         if (e.composedPath().some((n) => n.id === 'knob' || n.classList?.contains?.('cap'))) return;
         const part = this.part(id);
-        drag = { kind: 'part', part, start: world, ox: part.x, oy: part.y, pointer: e.pointerId };
+        drag = { kind: 'part', part, start: world, ox: part.x, oy: part.y, pointer: e.pointerId, ...this.dragGroup(part) };
         c.setPointerCapture(e.pointerId);
         return;
       }
@@ -580,8 +616,7 @@ export class Editor {
         p.x = drag.ox + dx;
         p.y = drag.oy + dy;
         this.snapPart(p);
-        this.placeWrapper(p);
-        this.redrawWires();
+        this.moveGroup(drag);
       }
     });
 
