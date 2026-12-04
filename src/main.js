@@ -28,6 +28,8 @@ let engine = null;
 let dirty = false;
 let lastProblems = [];
 let runtimeProblem = null;
+let view = 'circuit';
+const phone = matchMedia('(max-width: 760px)');
 
 renderIcons();
 
@@ -103,6 +105,8 @@ function renderProblems(open) {
     row.onclick = () => code.goto(p.line, p.col ?? 1);
     box.append(row);
   }
+  $('codeBadge').hidden = !n;
+  $('codeBadge').textContent = n;
   if (!n) box.hidden = true;
   else if (open) box.hidden = false;
 }
@@ -131,7 +135,11 @@ function buildPalette() {
         item.dataset.search = 'jumper wire cable';
         thumb.innerHTML = `<svg width="52" height="34" viewBox="0 0 52 34"><path d="M5 28 C 14 2, 36 2, 47 25" stroke="#e53935" stroke-width="3.5" fill="none" stroke-linecap="round"/><rect x="1" y="26" width="8" height="6" rx="1" fill="#222"/><rect x="43" y="23" width="8" height="6" rx="1" fill="#222"/></svg>`;
         item.title = 'Click, then click two pins to connect them';
-        item.addEventListener('click', () => !engine && toggleWireTool());
+        item.addEventListener('click', () => {
+          if (engine) return;
+          toggleWireTool();
+          if (phone.matches) setView('circuit');
+        });
       } else {
         const def = CATALOG[type];
         label.textContent = def.label;
@@ -150,6 +158,10 @@ function buildPalette() {
           const c = editor.viewCenter();
           const n = editor.project.parts.length % 5;
           editor.addPart(type, c.x + n * 20 - 40, c.y + n * 20 - 40);
+          if (phone.matches) {
+            setView('circuit');
+            toast(`Added ${def.label} — drag it into place`);
+          }
         });
       }
       item.append(thumb, label);
@@ -216,15 +228,19 @@ function renderInspector(sel) {
         renderInspector(null);
       }),
     );
-    setHint('Click a pin to start a wire.');
+    setHint(phone.matches ? 'Tap a pin, then another pin.' : 'Click a pin to start a wire.');
     return;
   }
   if (!sel) {
     inspector.hidden = true;
     setHint(
-      engine
-        ? 'Running — click buttons and sensors to interact. Select a sensor to change its reading.'
-        : 'Drag parts from the left · click a pin to start a wire · R rotates · Delete removes · Ctrl+Z undoes',
+      phone.matches
+        ? engine
+          ? 'Tap buttons and sensors to interact'
+          : 'Tap a pin to wire · drag to move · pinch to zoom'
+        : engine
+          ? 'Running — click buttons and sensors to interact. Select a sensor to change its reading.'
+          : 'Drag parts from the left · click a pin to start a wire · R rotates · Delete removes · Ctrl+Z undoes',
     );
     return;
   }
@@ -537,12 +553,14 @@ function start() {
     btn.classList.add('shake');
     const n = res.errors.length;
     toast(`Fix ${n === 1 ? 'the problem' : `${n} problems`} in the sketch first`, 'error');
+    if (phone.matches) setView('code');
     code.goto(res.errors[0].line, res.errors[0].col);
     return;
   }
   runtimeProblem = null;
   code.clearRuntimeError();
   renderProblems();
+  if (phone.matches && view === 'code') setView('circuit');
   run(res);
 }
 
@@ -647,6 +665,7 @@ function onSerial(text, at) {
     }
     text = out;
   } else if (text.length) atLineStart = text.endsWith('\n');
+  if (phone.matches && view !== 'serial' && text.trim()) $('serialDot').hidden = false;
   serialText += text;
   if (serialText.length > MAX_SERIAL) serialText = serialText.slice(-MAX_SERIAL * 0.75);
   if (!serialPending) {
@@ -727,7 +746,7 @@ const prefs = (() => {
 const savePrefs = () => localStorage.setItem(LAYOUT_KEY, JSON.stringify(prefs));
 if (prefs.sideW) layout.style.setProperty('--side-w', `${prefs.sideW}px`);
 if (prefs.serialH) $('serialPanel').style.flexBasis = `${prefs.serialH}px`;
-if (prefs.codeHidden || matchMedia('(max-width: 760px)').matches) layout.classList.add('code-hidden');
+if (prefs.codeHidden) layout.classList.add('code-hidden');
 $('toggleCode').classList.toggle('on', !layout.classList.contains('code-hidden'));
 
 $('toggleCode').addEventListener('click', () => {
@@ -824,9 +843,9 @@ function showWelcome() {
       h(
         'div',
         'steps',
-        step(1, 'Add parts', 'Drag components from the left onto the board.'),
-        step(2, 'Wire them', 'Click a pin, then another pin, to connect a jumper wire.'),
-        step(3, 'Run', 'Write your sketch and press Start Simulation.'),
+        step(1, 'Add parts', phone.matches ? 'Open Parts at the bottom and tap a component.' : 'Drag components from the left onto the board.'),
+        step(2, 'Wire them', phone.matches ? 'Tap a pin, then another pin. Pinch to zoom in.' : 'Click a pin, then another pin, to connect a jumper wire.'),
+        step(3, 'Run', phone.matches ? 'Write your sketch under Code and press ▶.' : 'Write your sketch and press Start Simulation.'),
       ),
       h('div', 'modal-actions', later, go),
     ),
@@ -853,6 +872,96 @@ window.addEventListener('keydown', (e) => {
     openHelp();
   }
 });
+
+
+// ======================================================================= Phone layout
+
+function setView(v) {
+  if (v === 'parts') {
+    const open = !document.body.classList.contains('drawer-open');
+    document.body.classList.toggle('drawer-open', open);
+    for (const b of $('mtabs').querySelectorAll('button')) b.classList.toggle('active', open ? b.dataset.view === 'parts' : b.dataset.view === view);
+    if (open) closeMoreMenu();
+    return;
+  }
+  document.body.classList.remove('drawer-open');
+  view = v;
+  document.body.classList.remove('view-circuit', 'view-code', 'view-serial');
+  document.body.classList.add(`view-${v}`);
+  for (const b of $('mtabs').querySelectorAll('button')) b.classList.toggle('active', b.dataset.view === v);
+  if (v === 'serial') {
+    $('serialDot').hidden = true;
+    if ($('autoscroll').checked) serialOut.scrollTop = serialOut.scrollHeight;
+  }
+  if (v === 'circuit') closeMoreMenu();
+}
+
+$('mtabs').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-view]');
+  if (b) setView(b.dataset.view);
+});
+$('drawerScrim').addEventListener('click', () => setView(view));
+
+// Errors listed in the problems box jump to the code view on phones.
+$('problems').addEventListener('click', () => phone.matches && setView('code'), true);
+
+const moreMenu = $('moreMenu');
+function closeMoreMenu() {
+  moreMenu.hidden = true;
+  $('moreBtn').setAttribute('aria-expanded', 'false');
+}
+function openMoreMenu() {
+  moreMenu.innerHTML = '';
+  const name = h('input');
+  name.value = projectName.value;
+  name.maxLength = 60;
+  name.setAttribute('aria-label', 'Project name');
+  name.addEventListener('input', () => {
+    projectName.value = name.value;
+    projectName.dispatchEvent(new Event('input'));
+  });
+  moreMenu.append(h('div', 'name-row', name));
+  const item = (iconName, label, target) => {
+    const b = h('button');
+    b.setAttribute('role', 'menuitem');
+    b.innerHTML = `${icon(iconName)}<span>${label}</span>`;
+    b.onclick = () => {
+      closeMoreMenu();
+      $(target).click();
+    };
+    moreMenu.append(b);
+  };
+  item('examples', 'Examples', 'examplesBtn');
+  item('file', 'New project', 'newProject');
+  item('open', 'Open file', 'openProject');
+  item('download', 'Save file', 'saveProject');
+  item('share', 'Share link', 'shareProject');
+  moreMenu.append(h('hr'));
+  item(soundOn ? 'soundOn' : 'soundOff', `Buzzer sound: ${soundOn ? 'on' : 'off'}`, 'sound');
+  item('help', 'Help', 'helpBtn');
+  moreMenu.hidden = false;
+  $('moreBtn').setAttribute('aria-expanded', 'true');
+}
+$('moreBtn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  moreMenu.hidden ? openMoreMenu() : closeMoreMenu();
+});
+document.addEventListener('pointerdown', (e) => {
+  if (!moreMenu.hidden && !e.target.closest?.('#moreMenu, #moreBtn')) closeMoreMenu();
+});
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  closeMoreMenu();
+  document.body.classList.remove('drawer-open');
+});
+
+// Leaving phone size puts everything back side by side.
+phone.addEventListener('change', () => {
+  setView('circuit');
+  renderInspector(editor.selection);
+  requestAnimationFrame(() => editor.fit());
+});
+setView('circuit');
 
 // ======================================================================= Boot
 

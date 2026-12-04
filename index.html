@@ -40,7 +40,9 @@
         <button id="sound" class="tb-btn icon-only" title="Buzzer sound: off"><span data-icon="soundOff"></span></button>
         <button id="toggleCode" class="tb-btn icon-only on" title="Show / hide the code panel"><span data-icon="code"></span></button>
         <button id="helpBtn" class="tb-btn icon-only" title="Help & shortcuts"><span data-icon="help"></span></button>
+        <button id="moreBtn" class="tb-btn icon-only" title="More" aria-haspopup="menu" aria-expanded="false"><span data-icon="more"></span></button>
       </div>
+      <div id="moreMenu" class="more-menu" role="menu" hidden></div>
     </header>
 
     <main id="layout" class="layout">
@@ -104,6 +106,14 @@
         </div>
       </section>
     </main>
+
+    <nav id="mtabs" class="mtabs" aria-label="Views">
+      <button data-view="parts"><span data-icon="examples"></span><span>Parts</span></button>
+      <button data-view="circuit" class="active"><span data-icon="chip"></span><span>Circuit</span></button>
+      <button data-view="code"><span data-icon="code"></span><span>Code</span><i class="tab-badge" id="codeBadge" hidden></i></button>
+      <button data-view="serial"><span data-icon="terminal"></span><span>Serial</span><i class="tab-dot" id="serialDot" hidden></i></button>
+    </nav>
+    <div id="drawerScrim" class="drawer-scrim"></div>
 
     <div id="modalRoot"></div>
     <div id="toasts" class="toasts" aria-live="polite"></div>

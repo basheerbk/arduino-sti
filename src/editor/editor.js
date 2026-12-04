@@ -475,8 +475,34 @@ export class Editor {
   bindEvents() {
     const c = this.canvas;
     let drag = null;
+    // Touch: two fingers pinch to zoom and pan together.
+    const touches = new Map();
+    let pinch = null;
+    const pinchInfo = () => {
+      const [a, b] = [...touches.values()];
+      return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+    };
 
     c.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') {
+        touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (touches.size === 2) {
+          // A second finger turns whatever the first one started into a pinch.
+          if (drag?.kind === 'part' && this.dragMoved) {
+            const p = drag.part;
+            p.x = drag.ox;
+            p.y = drag.oy;
+            this.placeWrapper(p);
+            this.redrawWires();
+          }
+          drag = null;
+          this.dragMoved = false;
+          pinch = { ...pinchInfo(), view: { ...this.view } };
+          e.preventDefault();
+          return;
+        }
+        if (touches.size > 2) return;
+      }
       if (e.button === 2) {
         if (this.drawing) {
           e.preventDefault();
@@ -522,6 +548,22 @@ export class Editor {
     });
 
     c.addEventListener('pointermove', (e) => {
+      if (touches.has(e.pointerId)) touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinch) {
+        if (touches.size < 2) return;
+        const now = pinchInfo();
+        const r = c.getBoundingClientRect();
+        const v = pinch.view;
+        const zoom = Math.min(3, Math.max(0.25, v.zoom * (now.d / pinch.d)));
+        // Keep the world point under the starting midpoint under the fingers' current midpoint.
+        const wx = (pinch.mx - r.left - v.x) / v.zoom;
+        const wy = (pinch.my - r.top - v.y) / v.zoom;
+        this.view.zoom = zoom;
+        this.view.x = now.mx - r.left - wx * zoom;
+        this.view.y = now.my - r.top - wy * zoom;
+        this.applyView();
+        return;
+      }
       const world = this.toWorld(e.clientX, e.clientY);
       if (this.drawing) this.updateTempWire(world);
       if (!drag) return;
@@ -543,7 +585,12 @@ export class Editor {
       }
     });
 
-    const end = () => {
+    const end = (e) => {
+      touches.delete(e.pointerId);
+      if (pinch) {
+        if (!touches.size) pinch = null;
+        return;
+      }
       if (drag?.kind === 'part' && this.dragMoved) this.commit();
       drag = null;
     };
