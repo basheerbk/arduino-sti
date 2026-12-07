@@ -28,6 +28,26 @@ const marksField = StateField.define({
   provide: (f) => EditorView.decorations.from(f),
 });
 
+// Spotlight: some lines lit, the rest dimmed (lessons). Cleared on any edit.
+const setSpot = StateEffect.define();
+const spotField = StateField.define({
+  create: () => Decoration.none,
+  update(deco, tr) {
+    for (const e of tr.effects) {
+      if (!e.is(setSpot)) continue;
+      const lit = new Set(e.value);
+      if (!lit.size) return Decoration.none;
+      const all = [];
+      for (let n = 1; n <= tr.state.doc.lines; n++) {
+        all.push(Decoration.line({ class: lit.has(n) ? 'cm-lit' : 'cm-dim' }).range(tr.state.doc.line(n).from));
+      }
+      return Decoration.set(all);
+    }
+    return tr.docChanged ? Decoration.none : deco;
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
+
 // ---------------------------------------------------------------- theme
 
 const theme = EditorView.theme(
@@ -51,6 +71,8 @@ const theme = EditorView.theme(
     '.cm-completionInfo': { padding: '8px 10px', fontFamily: 'var(--sans)', fontSize: '12.5px', lineHeight: '1.45', maxWidth: '300px' },
     '.cm-diagnostic': { padding: '6px 10px', fontFamily: 'var(--sans)', fontSize: '12.5px' },
     '.cm-flash': { backgroundColor: 'rgba(45, 212, 191, 0.28)', outline: '1.5px solid #2dd4bf', borderRadius: '3px' },
+    '.cm-line.cm-lit': { backgroundColor: 'rgba(45, 212, 191, 0.17)', boxShadow: 'inset 3px 0 0 #2dd4bf' },
+    '.cm-line.cm-dim': { opacity: '0.35' },
     '.cm-diagnostic-error': { borderLeft: '3px solid var(--err)' },
     '.cm-lintRange-error': { backgroundImage: 'none', textDecoration: 'underline wavy var(--err)', textUnderlineOffset: '3px' },
     '.cm-lint-marker-error': { content: 'none' },
@@ -238,6 +260,7 @@ function arduinoCompletions(ctx) {
 export function createCodeEditor(parent, { doc = '', onChange, onCheck, onRun, onSave } = {}) {
   let lastResult = null;
   let runtimeError = null; // { line, message } shown until the code changes
+  let lineClick = null; // called with the line number when a line number is clicked
 
   const lint = linter(
     (view) => {
@@ -273,7 +296,16 @@ export function createCodeEditor(parent, { doc = '', onChange, onCheck, onRun, o
     state: EditorState.create({
       doc,
       extensions: [
-        lineNumbers(),
+        lineNumbers({
+          domEventHandlers: {
+            mousedown: (v, block) => {
+              if (!lineClick) return false;
+              v.contentDOM.blur(); // keys keep working as lesson shortcuts
+              lineClick(v.state.doc.lineAt(block.from).number);
+              return true;
+            },
+          },
+        }),
         highlightActiveLineGutter(),
         foldGutter({ openText: '▾', closedText: '▸' }),
         highlightSpecialChars(),
@@ -295,6 +327,7 @@ export function createCodeEditor(parent, { doc = '', onChange, onCheck, onRun, o
         lint,
         lintGutter(),
         marksField,
+        spotField,
         keymap.of([
           { key: 'Mod-Enter', run: () => (onRun?.(), true) },
           { key: 'Mod-s', run: () => (onSave?.(), true), preventDefault: true },
@@ -326,6 +359,15 @@ export function createCodeEditor(parent, { doc = '', onChange, onCheck, onRun, o
       } else if (Array.isArray(what)) ranges = what;
       view.dispatch({ effects: setMarks.of(ranges) });
       return ranges.length;
+    },
+    /** Lights up these line numbers (from 1) and dims the others; an empty list clears. */
+    spotlight(lines) {
+      const effects = [setSpot.of(lines)];
+      if (lines.length) effects.push(EditorView.scrollIntoView(view.state.doc.line(Math.min(lines[0], view.state.doc.lines)).from, { y: 'nearest' }));
+      view.dispatch({ effects });
+    },
+    set onLineClick(fn) {
+      lineClick = fn;
     },
     get value() {
       return view.state.doc.toString();

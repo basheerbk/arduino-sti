@@ -28,12 +28,14 @@ export class Editor {
     canvas.innerHTML = `
       <div class="world">
         <div class="parts-layer"></div>
-        <svg class="wire-layer" xmlns="${SVG_NS}"><g class="wires"></g><polyline class="temp-wire" points=""/></svg>
+        <svg class="wire-layer" xmlns="${SVG_NS}"><g class="wires"></g><polyline class="temp-wire" points=""/><g class="guide"></g></svg>
       </div>`;
     this.world = canvas.querySelector('.world');
     this.partsLayer = canvas.querySelector('.parts-layer');
     this.wireLayer = canvas.querySelector('.wires');
     this.tempWire = canvas.querySelector('.temp-wire');
+    this.guideLayer = canvas.querySelector('.guide');
+    this.guide = null; // lesson hints, see setGuide()
 
     this.bindEvents();
     this.applyView();
@@ -352,6 +354,49 @@ export class Editor {
     for (const r of this.canvas.querySelectorAll('.pin-hit')) {
       r.classList.toggle('used', used.has(`${r.dataset.part}:${r.dataset.pin}`));
     }
+    this.drawGuide();
+  }
+
+  /**
+   * Points at places on the canvas: { spots: [{part, pin, label, side}], paths: [[{part, pin} | [x, y], ...]] }.
+   * A spot turns green once something is connected to it. null clears.
+   */
+  setGuide(guide) {
+    this.guide = guide;
+    this.drawGuide();
+  }
+
+  drawGuide() {
+    const at = (p) => (Array.isArray(p) ? p : [this.pinPos(p.part, p.pin)].filter(Boolean).map((q) => [q.x, q.y])[0]);
+    const used = new Set();
+    for (const w of this.project.wires) used.add(`${w.from.part}:${w.from.pin}`).add(`${w.to.part}:${w.to.pin}`);
+    for (const [, holeKey] of this.netlist?.plugged ?? []) used.add(holeKey);
+
+    const nodes = [];
+    const add = (tag, attrs, text) => {
+      const el = document.createElementNS(SVG_NS, tag);
+      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+      if (text) el.textContent = text;
+      nodes.push(el);
+    };
+    const done = (this.guide?.spots ?? []).every((s) => used.has(`${s.part}:${s.pin}`));
+    if (!done) {
+      for (const path of this.guide?.paths ?? []) {
+        const pts = path.map(at);
+        if (pts.every(Boolean)) add('polyline', { class: 'guide-path', points: pts.map((p) => p.join(',')).join(' ') });
+      }
+    }
+    for (const s of this.guide?.spots ?? []) {
+      const p = at(s);
+      if (!p) continue;
+      const [x, y] = p;
+      const ok = used.has(`${s.part}:${s.pin}`) ? ' ok' : '';
+      add('circle', { class: `guide-pulse${ok}`, cx: x, cy: y, r: 6 });
+      add('circle', { class: `guide-ring${ok}`, cx: x, cy: y, r: 4.5 });
+      const [dx, dy, anchor] = { left: [-9, 3, 'end'], right: [9, 3, 'start'], above: [0, -10, 'middle'], below: [0, 16, 'middle'] }[s.side ?? 'above'];
+      add('text', { class: `guide-label${ok}`, x: x + dx, y: y + dy, 'text-anchor': anchor }, s.label);
+    }
+    this.guideLayer.replaceChildren(...nodes);
   }
 
   /** Highlights every pin and wire electrically connected to partId:pin (null clears). */
@@ -399,6 +444,7 @@ export class Editor {
       frag.append(g);
     }
     this.wireLayer.replaceChildren(frag);
+    this.drawGuide();
   }
 
   startWire(partId, pin) {
@@ -483,8 +529,8 @@ export class Editor {
     this.applyView();
   }
 
-  fit() {
-    if (!this.project.parts.length) return;
+  /** The box around all parts and wires, in world coordinates. */
+  bounds() {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const p of this.project.parts) {
       const w = this.wrappers.get(p.id);
@@ -501,6 +547,12 @@ export class Editor {
         maxY = Math.max(maxY, y);
       }
     }
+    return { minX, minY, maxX, maxY };
+  }
+
+  fit(box) {
+    if (!this.project.parts.length) return;
+    const { minX, minY, maxX, maxY } = box ?? this.bounds();
     const r = this.canvas.getBoundingClientRect();
     const pad = 40;
     const zoom = Math.min(2, Math.max(0.25, Math.min((r.width - pad * 2) / (maxX - minX), (r.height - pad * 2) / (maxY - minY))));

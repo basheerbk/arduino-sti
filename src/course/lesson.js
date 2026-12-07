@@ -1,0 +1,408 @@
+// Lesson mode.
+//   ?class=c02         student: steps and slides beside the simulator
+//   ?class=c02&teach   teacher: a clean recording view, slides and demo switched with one key
+import { LESSONS, stepState } from './lessons.js';
+import { h, toast, modal } from '../ui/dialogs.js';
+import { createRecorder } from './recorder.js';
+import { buildGuides, codeChange } from './guide.js';
+import './lesson.css';
+
+const query = new URLSearchParams(location.search);
+export const lessonId = LESSONS[query.get('class')] ? query.get('class') : null;
+export const teaching = !!lessonId && query.has('teach');
+
+const PROGRESS_KEY = 'uno-sim-progress';
+
+function readProgress() {
+  try {
+    return JSON.parse(localStorage.getItem(PROGRESS_KEY)) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+export function openLesson(id, teach = false) {
+  location.href = `${location.pathname}?class=${id}${teach ? '&teach' : ''}`;
+}
+
+/** Cards for picking a class. */
+function lessonList(teach) {
+  const progress = teach ? {} : readProgress();
+  return h(
+    'div',
+    'lesson-list',
+    ...Object.entries(LESSONS).map(([id, l]) => {
+      const p = progress[id];
+      const state = p?.done ? 'Completed' : p ? `Step ${p.step + 1} of ${l.steps.length}` : `${l.steps.length} steps`;
+      const card = h('button', 'lesson-card', h('span', 'num', `Class ${l.number}`), h('b', null, l.title), h('span', 'muted', state));
+      card.onclick = () => openLesson(id, teach);
+      return card;
+    }),
+  );
+}
+
+/**
+ * Asks how to use the app: learn a class, teach one, or just build.
+ * @param onPractice  called if the dialog closes without picking a class
+ */
+export function chooseMode({ onPractice } = {}) {
+  let picked = false;
+  const card = (cls, title, text, teach) => {
+    const b = h('button', `mode-card ${cls}`, h('b', null, title), h('span', 'muted', text));
+    b.onclick = () => {
+      picked = true;
+      modal(lessonList(teach), { title: teach ? 'Which class are you teaching?' : 'Which class?', className: 'small', onClose: () => onPractice?.() });
+    };
+    return b;
+  };
+  const practice = h('button', 'btn', 'Just use the simulator');
+  const m = modal(
+    h(
+      'div',
+      'mode-pick',
+      h('h2', null, 'How do you want to start?'),
+      h(
+        'div',
+        'mode-cards',
+        card('learn', 'Learning mode', 'Follow a class step by step and build it yourself.', false),
+        card('teach', 'Teaching mode', 'Present the slides, show the circuit and record your video.', true),
+      ),
+      practice,
+    ),
+    { className: 'small', onClose: () => !picked && onPractice?.() },
+  );
+  practice.onclick = () => m.close();
+}
+
+function slideView(slide) {
+  const box = h('div', 'slide');
+  if (slide.img) {
+    const img = h('img');
+    img.src = slide.img;
+    img.alt = '';
+    box.append(img);
+  } else {
+    box.append(h('div', 'slide-text', h('h2', null, slide.title), h('ul', null, ...(slide.points ?? []).map((p) => h('li', null, p)))));
+  }
+  return box;
+}
+
+/**
+ * @param app { editor, code, stop(), isRunning(), loadProject(p), savedProject(), onPhoneTab() }
+ */
+export async function startLesson(app) {
+  const lesson = LESSONS[lessonId];
+  const { editor } = app;
+  const saved = readProgress()[lessonId];
+  let step = teaching ? 0 : Math.min(saved?.step ?? 0, lesson.steps.length - 1);
+  let slide = 0;
+  let tab = 'steps';
+  let presenting = false;
+  // While teaching, a wiring step has two beats: first point at where it goes, then show it built.
+  let built = true;
+  let guideOn = true;
+  const lit = new Set(); // code lines the teacher picked by clicking line numbers
+  const wiring = (i) => !!(lesson.steps[i].parts || lesson.steps[i].wires);
+
+  document.body.classList.add('lesson-mode');
+  if (teaching) document.body.classList.add('teach', 'caption');
+  document.getElementById('layout').classList.remove('code-hidden');
+  document.title = `Class ${lesson.number}: ${lesson.title}`;
+
+  // Show only the parts this class uses, so a beginner doesn't have to hunt for them.
+  const used = new Set(['wire', ...lesson.circuit().parts.map((p) => p.type)]);
+  for (const section of document.querySelectorAll('.pal-group')) {
+    for (const item of section.querySelectorAll('.pal-item')) item.hidden = !used.has(item.dataset.type);
+    section.hidden = !section.querySelector('.pal-item:not([hidden])');
+  }
+
+  // Frame the finished circuit once, so the view doesn't jump as parts are added.
+  await app.loadProject(stepState(lesson, lesson.steps.length - 1));
+  await new Promise((r) => requestAnimationFrame(r));
+  const bounds = editor.bounds();
+  const guides = buildGuides(editor, lesson);
+  const frame = () => requestAnimationFrame(() => editor.fit(bounds));
+
+  async function showStep() {
+    if (app.isRunning()) app.stop();
+    await app.loadProject(stepState(lesson, built ? step : step - 1));
+    frame();
+    mark();
+  }
+
+  /** Glow the places this step connects, its part in the list, and its new lines of code. */
+  function mark() {
+    editor.setGuide(guideOn ? guides[step] : null);
+    const types = new Set((lesson.steps[step].parts ?? []).map((id) => lesson.circuit().parts.find((p) => p.id === id).type));
+    for (const item of document.querySelectorAll('.pal-item')) item.classList.toggle('guide', guideOn && types.has(item.dataset.type));
+    lit.clear();
+    const change = codeChange(lesson, step);
+    app.code.spotlight(guideOn && app.code.value === change.code ? change.lines.map((i) => i + 1) : []);
+  }
+
+  /** The new lines of this step, for the student to type. */
+  function newCode() {
+    const { code, lines } = codeChange(lesson, step);
+    if (!lines.length) return '';
+    const all = code.split('\n');
+    return h('div', 'lesson-code', h('span', 'muted', 'New code'), h('pre', null, lines.map((i) => all[i]).join('\n')));
+  }
+
+  // ---------------------------------------------------------------- Panel (student)
+
+  const panel = document.getElementById('lesson');
+  const body = h('div', 'lesson-body');
+  const tabs = h('div', 'lesson-tabs');
+  const exit = h('button', 'lesson-exit', '✕');
+  exit.title = 'Leave the lesson';
+  exit.onclick = () => (location.href = location.pathname);
+  panel.append(h('div', 'lesson-head', h('div', null, h('span', 'num', `Class ${lesson.number}`), h('h2', null, lesson.title)), exit), tabs, body);
+
+  function remember(done = false) {
+    if (teaching) return;
+    const all = readProgress();
+    all[lessonId] = { step, done: done || !!all[lessonId]?.done };
+    localStorage.setItem(PROGRESS_KEY, JSON.stringify(all));
+  }
+
+  const button = (cls, text, onClick, disabled = false) => {
+    const b = h('button', cls, text);
+    b.onclick = onClick;
+    b.disabled = disabled;
+    return b;
+  };
+
+  function render() {
+    tabs.replaceChildren(
+      ...['steps', 'slides'].map((t) =>
+        button(`lesson-tab${tab === t ? ' active' : ''}`, t === 'steps' ? 'Build' : 'Learn', () => {
+          tab = t;
+          render();
+          frame();
+        }),
+      ),
+    );
+    document.body.classList.toggle('lesson-wide', tab === 'slides' && !teaching);
+
+    if (tab === 'slides') {
+      body.replaceChildren(
+        slideView(lesson.slides[slide]),
+        h(
+          'div',
+          'lesson-nav',
+          button('btn', '‹ Back', () => goSlide(slide - 1), slide === 0),
+          h('span', 'muted', `${slide + 1} / ${lesson.slides.length}`),
+          button('btn', 'Next ›', () => goSlide(slide + 1), slide === lesson.slides.length - 1),
+        ),
+        button('btn', 'Full screen', () => present(true)),
+      );
+    } else {
+      const s = lesson.steps[step];
+      const last = step === lesson.steps.length - 1;
+      const dots = h('div', 'lesson-dots', ...lesson.steps.map((x, i) => {
+        const d = button(`dot${i === step ? ' active' : i < step ? ' past' : ''}`, '', () => goStep(i));
+        d.title = `${i + 1}. ${x.title}`;
+        return d;
+      }));
+      body.replaceChildren(
+        dots,
+        h('span', 'muted', `Step ${step + 1} of ${lesson.steps.length}`),
+        h('h3', null, s.title),
+        h('p', null, s.text),
+        newCode(),
+        button('btn', s.start ? 'Start fresh' : 'Show me', async () => {
+          await showStep();
+          toast(s.start ? 'Reset to the starting point' : `Showing the circuit and code up to step ${step + 1}`);
+        }),
+        h(
+          'div',
+          'lesson-nav',
+          button('btn', '‹ Back', () => goStep(step - 1), step === 0),
+          last
+            ? button('btn primary', 'Finish', () => {
+                remember(true);
+                toast(`Class ${lesson.number} completed`, 'ok');
+              })
+            : button('btn primary', 'Next ›', () => goStep(step + 1)),
+        ),
+      );
+    }
+    caption.textContent = `${step + 1}. ${lesson.steps[step].title}`;
+    if (presenting) stage.replaceChildren(slideView(lesson.slides[slide]));
+  }
+
+  function goSlide(i) {
+    slide = Math.max(0, Math.min(lesson.slides.length - 1, i));
+    render();
+  }
+
+  // The student builds each step themselves; while teaching, the simulator shows it.
+  async function goStep(i) {
+    const next = Math.max(0, Math.min(lesson.steps.length - 1, i));
+    if (next === step) return;
+    built = !teaching || next < step || !wiring(next);
+    step = next;
+    remember();
+    render();
+    if (teaching) await showStep();
+    else mark();
+  }
+
+  /** Teaching: one press forward or back. */
+  async function advance(by) {
+    if (by > 0 && !built) {
+      built = true;
+      await showStep();
+    } else await goStep(step + by);
+  }
+
+  // ---------------------------------------------------------------- Full-screen slides
+
+  const stage = h('div', 'presenter-stage');
+  const presenter = h('div', 'presenter', stage);
+  const close = button('presenter-close', teaching ? 'Demo (S)' : 'Close (Esc)', () => present(false));
+  presenter.append(close);
+  presenter.hidden = true;
+  document.body.append(presenter);
+
+  function present(on) {
+    presenting = on;
+    presenter.hidden = !on;
+    render();
+  }
+  stage.addEventListener('click', () => goSlide(slide + 1));
+
+  const caption = h('div', 'step-caption');
+  document.getElementById('stage').append(caption);
+
+  // ---------------------------------------------------------------- Keys
+
+  const typing = (e) => e.target.closest?.('input, textarea, select, [contenteditable], .cm-editor, .modal');
+
+  window.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || typing(e)) return;
+    const key = e.key.toLowerCase();
+    const forward = key === 'arrowright' || key === 'pagedown'; // PageUp/Down: presentation clickers
+    const back = key === 'arrowleft' || key === 'pageup';
+    if (forward || back) {
+      const by = forward ? 1 : -1;
+      if (presenting || (!teaching && tab === 'slides')) goSlide(slide + by);
+      else if (teaching) advance(by);
+      else return;
+      e.preventDefault();
+    } else if (key === 'escape' && presenting) present(false);
+    else if (teaching && teachKeys[key]) {
+      e.preventDefault();
+      teachKeys[key]();
+    }
+  });
+
+  // ---------------------------------------------------------------- Teach mode extras
+
+  let zoomed = false;
+  const mouse = { x: innerWidth / 3, y: innerHeight / 2 };
+  const toggle = (name) => {
+    document.body.classList.toggle(name);
+    frame();
+  };
+  const teachKeys = {
+    s: () => present(!presenting),
+    z: () => {
+      zoomed = !zoomed;
+      if (!zoomed) return editor.fit(bounds);
+      const r = editor.canvas.getBoundingClientRect();
+      const over = mouse.x >= r.left && mouse.x <= r.right && mouse.y >= r.top && mouse.y <= r.bottom;
+      editor.zoomBy(1.8, over ? mouse.x : undefined, over ? mouse.y : undefined);
+    },
+    p: () => toggle('show-parts'),
+    c: () => recorder.toggleCamera(),
+    v: () => recorder.toggleRecord(),
+    k: () => recorder.togglePause(),
+    h: () => document.body.classList.toggle('caption'),
+    g: () => {
+      guideOn = !guideOn;
+      mark();
+    },
+    f: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()),
+  };
+
+  let recorder = null;
+  if (teaching) {
+    recorder = createRecorder({
+      fileName: `class${String(lesson.number).padStart(2, '0')}-${lessonId}`,
+      // Keep a space free under the code, so the webcam bubble doesn't cover anything.
+      onCamera: (on) => {
+        document.body.classList.toggle('show-camera', on);
+        frame();
+      },
+    });
+    document.getElementById('side').append(h('div', 'camera-box'));
+    if (lesson.serial) document.body.classList.add('show-serial');
+
+    const bar = h(
+      'div',
+      'teach-bar',
+      button('btn small', '‹', () => (presenting ? goSlide(slide - 1) : advance(-1))),
+      button('btn small', '›', () => (presenting ? goSlide(slide + 1) : advance(1))),
+      button('btn small', 'Slides (S)', teachKeys.s),
+      button('btn small', 'Zoom (Z)', teachKeys.z),
+      button('btn small', 'Parts (P)', teachKeys.p),
+      ...recorder.buttons,
+      button('btn small', 'Guide (G)', teachKeys.g),
+      button('btn small', 'Title (H)', teachKeys.h),
+      button('btn small', 'Full screen (F)', teachKeys.f),
+      button('btn small', 'Exit', exit.onclick),
+    );
+    document.body.append(bar);
+
+    // Click line numbers to light up the lines being explained; click again to let go.
+    app.code.onLineClick = (n) => {
+      if (!lit.delete(n)) lit.add(n);
+      app.code.spotlight([...lit].sort((a, b) => a - b));
+    };
+
+    // The controls and cursor effects: the bar hides when the mouse rests, so it stays out of the video.
+    const halo = h('div', 'cursor-halo');
+    document.body.append(halo);
+    let idle = 0;
+    const wake = () => {
+      bar.classList.add('show');
+      clearTimeout(idle);
+      idle = setTimeout(() => bar.classList.remove('show'), 1800);
+    };
+    window.addEventListener(
+      'pointermove',
+      (e) => {
+        mouse.x = e.clientX;
+        mouse.y = e.clientY;
+        halo.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`;
+        if (e.clientY > innerHeight - 90) wake();
+      },
+      true,
+    );
+    window.addEventListener(
+      'pointerdown',
+      (e) => {
+        const ripple = h('div', 'click-ripple');
+        ripple.style.left = `${e.clientX}px`;
+        ripple.style.top = `${e.clientY}px`;
+        document.body.append(ripple);
+        setTimeout(() => ripple.remove(), 500);
+      },
+      true,
+    );
+    wake();
+  }
+
+  window.addEventListener('resize', frame);
+
+  // Students get back the work they left; otherwise show the current step's starting point.
+  const mine = teaching ? null : app.savedProject();
+  if (mine && saved) await app.loadProject(mine);
+  else await app.loadProject(stepState(lesson, teaching ? 0 : Math.max(0, step - 1)));
+  remember();
+  render();
+  mark();
+  frame();
+  if (teaching) present(true);
+}

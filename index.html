@@ -22,6 +22,7 @@
       </div>
 
       <nav class="menu" aria-label="Project">
+        <button id="lessonsBtn" class="tb-btn" title="Step-by-step lessons"><span data-icon="chip"></span><span class="lbl">Lessons</span></button>
         <button id="examplesBtn" class="tb-btn" title="Ready-made projects"><span data-icon="examples"></span><span class="lbl">Examples</span></button>
         <button id="newProject" class="tb-btn" title="Start an empty project"><span data-icon="file"></span><span class="lbl">New</span></button>
         <button id="openProject" class="tb-btn" title="Open a project file (.json)"><span data-icon="open"></span><span class="lbl">Open</span></button>
@@ -46,6 +47,7 @@
     </header>
 
     <main id="layout" class="layout">
+      <aside id="lesson" class="lesson" aria-label="Lesson"></aside>
       <aside class="palette" aria-label="Parts">
         <div class="pal-search">
           <span data-icon="search" data-size="15"></span>
@@ -108,6 +110,7 @@
     </main>
 
     <nav id="mtabs" class="mtabs" aria-label="Views">
+      <button id="lessonTab" data-view="lesson"><span data-icon="help"></span><span>Lesson</span></button>
       <button data-view="parts"><span data-icon="examples"></span><span>Parts</span></button>
       <button data-view="circuit" class="active"><span data-icon="chip"></span><span>Circuit</span></button>
       <button data-view="code"><span data-icon="code"></span><span>Code</span><i class="tab-badge" id="codeBadge" hidden></i></button>

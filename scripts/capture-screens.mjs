@@ -5,25 +5,15 @@
 //   node scripts/capture-screens.mjs c01 parts  only shots whose file name starts with these (or groups)
 //
 // Output: simulator-screens/<group>/<file>.png
-import { spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { APP, BrowserPage, launch, sleep } from './lib/browser.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'simulator-screens');
-const APP = process.env.APP_URL ?? 'http://localhost:5173/';
-const PORT = 9333;
 const W = 1920;
 const H = 1080;
-const BROWSERS = [
-  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-  'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
-  'C:/Program Files/Google/Chrome/Application/chrome.exe',
-];
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------------------------------------------------------------- sketches
 
@@ -79,7 +69,7 @@ const dark = (id) => `sim.editor.elements.get('${id}').brightness === 0`;
 const noteShowing = (p, id) =>
   p.waitFor(`(() => { const a = sim.editor.elements.get('${id}').shadowRoot.getAnimations()[0]; const t = a && a.currentTime % 1500; return t > 400 && t < 900; })()`);
 
-/** wiring / running / code shots for a course circuit from scripts/course/. */
+/** wiring / running / code shots for a course circuit from src/course/. */
 const course = (cls, slug, running, { codeFont = 19 } = {}) => {
   const shot = (kind, run) => ({ file: `${cls}-${slug}-${kind}`, group: cls, run });
   return [
@@ -216,40 +206,7 @@ const SHOTS = [
 
 // ---------------------------------------------------------------- DevTools protocol
 
-class Page {
-  constructor(ws) {
-    this.ws = ws;
-    this.id = 0;
-    this.pending = new Map();
-    ws.addEventListener('message', (m) => {
-      const msg = JSON.parse(m.data);
-      if (msg.id && this.pending.has(msg.id)) {
-        const { resolve, reject } = this.pending.get(msg.id);
-        this.pending.delete(msg.id);
-        msg.error ? reject(new Error(msg.error.message)) : resolve(msg.result);
-      }
-    });
-  }
-  send(method, params = {}) {
-    const id = ++this.id;
-    this.ws.send(JSON.stringify({ id, method, params }));
-    return new Promise((resolve, reject) => this.pending.set(id, { resolve, reject }));
-  }
-  async eval(fn, ...args) {
-    const expression = typeof fn === 'string' ? fn : `(${fn})(...${JSON.stringify(args)})`;
-    const r = await this.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
-    return r.result.value;
-  }
-  async waitFor(expr, ms = 10000) {
-    const t0 = Date.now();
-    while (Date.now() - t0 < ms) {
-      if (await this.eval(`!!(${expr})`)) return;
-      await sleep(50);
-    }
-    const where = await this.eval('location.href + " (" + document.readyState + ")"').catch((e) => e.message);
-    throw new Error(`timed out waiting for: ${expr} — page is at ${where}`);
-  }
+class Page extends BrowserPage {
   async open() {
     await this.send('Page.navigate', { url: APP });
     await this.waitFor("window.sim && document.readyState === 'complete'");
@@ -318,10 +275,10 @@ class Page {
     }, frac);
     await sleep(250);
   }
-  /** Builds a course circuit in the page (scripts/course/module1.js). */
+  /** Builds a course circuit in the page (src/course/circuits.js). */
   async circuit(key) {
     return this.eval(async (key) => {
-      const { CIRCUITS } = await import('/scripts/course/module1.js');
+      const { CIRCUITS } = await import('/src/course/circuits.js');
       return CIRCUITS[key]();
     }, key);
   }
@@ -366,59 +323,16 @@ class Page {
   }
 }
 
-async function launch() {
-  const exe = BROWSERS.find((b) => existsSync(b));
-  if (!exe) throw new Error('Edge or Chrome not found');
-  try { await fetch(`http://127.0.0.1:${PORT}/json/version`); throw new Error(`port ${PORT} is already in use (a browser left over from an earlier run?)`); } catch (e) { if (e.message.startsWith('port')) throw e; }
-  const profile = mkdtempSync(join(tmpdir(), 'uno-capture-'));
-  const proc = spawn(exe, [
-    '--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`,
-    '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--mute-audio',
-    `--window-size=${W},${H}`, '--force-device-scale-factor=1', 'about:blank',
-  ], { stdio: 'ignore' });
-  let target;
-  for (let i = 0; i < 100 && !target; i++) {
-    await sleep(100);
-    try {
-      const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
-      target = list.find((t) => t.type === 'page');
-    } catch {}
-  }
-  if (!target) throw new Error('browser did not start');
-  const ws = new WebSocket(target.webSocketDebuggerUrl);
-  await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
-  const page = new Page(ws);
-  await page.send('Page.enable');
-  await page.send('Runtime.enable');
-  await page.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
-  const close = async () => {
-    // Killing the launcher process can leave Edge running on Windows, so ask the browser to quit.
-    try {
-      const v = await (await fetch(`http://127.0.0.1:${PORT}/json/version`)).json();
-      const bws = new WebSocket(v.webSocketDebuggerUrl);
-      await new Promise((r, j) => { bws.onopen = r; bws.onerror = j; });
-      bws.send(JSON.stringify({ id: 1, method: 'Browser.close' }));
-      await sleep(800);
-    } catch {}
-    ws.close();
-    proc.kill();
-    await sleep(500);
-    try { rmSync(profile, { recursive: true, force: true }); } catch {}
-  };
-  return { page, close };
-}
-
 // ---------------------------------------------------------------- main
 
 const filters = process.argv.slice(2);
 const todo = SHOTS.filter((s) => !filters.length || filters.some((f) => s.file.startsWith(f) || s.group === f));
-const { page, close } = await launch();
+const { page, close } = await launch({ width: W, height: H, PageClass: Page });
 const results = [];
 try {
   // Start clean: no saved project, no welcome screen.
-  await page.send('Page.navigate', { url: APP });
-  await page.waitFor(`location.href.startsWith(${JSON.stringify(APP)}) && document.readyState === 'complete'`);
-  await page.eval(() => { localStorage.clear(); localStorage.setItem('uno-sim-welcome-v1', '1'); });
+  await page.goto();
+  await page.eval(() => { localStorage.clear(); localStorage.setItem('uno-sim-welcome-v1', '1'); localStorage.setItem('uno-sim-skip-start', '1'); });
   await page.open();
   for (const shot of todo) {
     const dir = join(OUT, shot.group);

@@ -1,11 +1,11 @@
 // Course circuits for Module 1 (classes 2–7): outputs and buttons.
-// Loaded in the page by scripts/capture-screens.mjs through the Vite dev server.
+// Used by the lessons (lessons.js) and by scripts/capture-screens.mjs.
 // Each function returns { name, code, parts, wires, ids }: a project plus the ids of the parts
 // a screenshot needs to watch or press.
 //
 // Layout: the breadboard sits above the Uno (column n of the board is at x = (30 + n)·P).
 // Wires: red = 5V, black = GND, other colours = signals. Routes avoid crossings.
-import { Builder, breadboard, mid, vhv, P, RED, BLACK, BLUE, GREEN, YELLOW, ORANGE, PURPLE } from '../../src/projects.js';
+import { Builder, breadboard, mid, vhv, P, RED, BLACK, BLUE, GREEN, YELLOW, ORANGE, PURPLE } from '../projects.js';
 
 const q = (v) => v * P; // grid units (0.1") to pixels
 

@@ -7,11 +7,14 @@ import { PROJECTS, DEFAULT_PROJECT } from './projects.js';
 import { createCodeEditor } from './ui/code-editor.js';
 import { h, modal, confirmBox, toast, encodeProject, decodeProject } from './ui/dialogs.js';
 import { icon, renderIcons } from './ui/icons.js';
+import { lessonId, startLesson, chooseMode } from './course/lesson.js';
 
 const $ = (id) => document.getElementById(id);
-const STORAGE_KEY = 'uno-sim-project-v2';
+// A lesson keeps its own saved work, so it never overwrites the free-practice project.
+const STORAGE_KEY = lessonId ? `uno-sim-lesson-${lessonId}` : 'uno-sim-project-v2';
 const LAYOUT_KEY = 'uno-sim-layout';
 const WELCOME_KEY = 'uno-sim-welcome-v1';
+const SKIP_START_KEY = 'uno-sim-skip-start'; // set by scripts that need the bare simulator
 
 const EMPTY_SKETCH = `void setup() {
   // put your setup code here, to run once:
@@ -384,6 +387,7 @@ function save() {
 }
 
 async function loadProject(p, name) {
+  clearTimeout(saveTimer);
   if (engine) stop();
   projectName.value = p.name ?? name ?? 'Untitled project';
   code.value = p.code ?? EMPTY_SKETCH;
@@ -526,6 +530,7 @@ function openGallery() {
   for (const t of m.el.querySelectorAll('.card-thumb')) fitInto(t.firstChild, t, 18);
 }
 $('examplesBtn').addEventListener('click', openGallery);
+$('lessonsBtn').addEventListener('click', () => chooseMode());
 
 // ======================================================================= Simulation
 
@@ -886,7 +891,7 @@ function setView(v) {
   }
   document.body.classList.remove('drawer-open');
   view = v;
-  document.body.classList.remove('view-circuit', 'view-code', 'view-serial');
+  document.body.classList.remove('view-circuit', 'view-code', 'view-serial', 'view-lesson');
   document.body.classList.add(`view-${v}`);
   for (const b of $('mtabs').querySelectorAll('button')) b.classList.toggle('active', b.dataset.view === v);
   if (v === 'serial') {
@@ -931,6 +936,7 @@ function openMoreMenu() {
     };
     moreMenu.append(b);
   };
+  item('chip', 'Lessons', 'lessonsBtn');
   item('examples', 'Examples', 'examplesBtn');
   item('file', 'New project', 'newProject');
   item('open', 'Open file', 'openProject');
@@ -985,9 +991,25 @@ async function boot() {
   try {
     saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
   } catch {}
+  if (lessonId) {
+    await startLesson({ editor, code, stop, loadProject, isRunning: () => !!engine, savedProject: () => saved });
+    if (phone.matches) setView('lesson');
+    return;
+  }
   if (saved?.parts?.length) await loadProject(saved);
   else await loadProject(PROJECTS[DEFAULT_PROJECT](), DEFAULT_PROJECT);
-  if (!localStorage.getItem(WELCOME_KEY)) showWelcome();
+  const welcome = () => {
+    if (!localStorage.getItem(WELCOME_KEY)) showWelcome();
+  };
+  // Opening the app asks for learning or teaching. "?practice" (added once the simulator is
+  // chosen, so a reload doesn't ask again) goes straight in.
+  if (new URLSearchParams(location.search).has('practice') || localStorage.getItem(SKIP_START_KEY)) return welcome();
+  chooseMode({
+    onPractice: () => {
+      history.replaceState(null, '', `${location.pathname}?practice`);
+      setTimeout(welcome, 200); // after the chooser has closed
+    },
+  });
 }
 boot();
 
