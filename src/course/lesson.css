@@ -85,12 +85,12 @@ body.teach.caption .step-caption {
   background: #111820; color: #fff; font-size: 22px; font-weight: 600; pointer-events: none;
 }
 body.teach.show-camera .camera-box {
-  display: grid; place-items: center; flex: none; aspect-ratio: 16 / 9; width: 60%; align-self: flex-end;
+  display: grid; place-items: center; flex: none; aspect-ratio: 1; width: var(--cam); align-self: flex-end; margin-bottom: 20px;
   border-radius: 10px;
 }
 /* Sits over the free space under the code, and over the slides. */
 .cam-bubble {
-  position: fixed; right: 16px; bottom: 16px; width: min(420px, 24vw); aspect-ratio: 16 / 9; z-index: 52;
+  position: fixed; right: 16px; bottom: 16px; width: var(--cam); aspect-ratio: 1; z-index: 52;
   overflow: hidden; border-radius: 14px; background: #000; box-shadow: var(--shadow); cursor: move; touch-action: none;
 }
 .cam-bubble video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; pointer-events: none; }
@@ -141,3 +141,36 @@ body.teach .toast.error, body.teach .toast.warn { visibility: visible; }
 @keyframes guide-pulse { from { transform: scale(0.7); opacity: 1; } to { transform: scale(2.4); opacity: 0; } }
 .pal-item.guide { outline: 2px solid #ff2d95; outline-offset: -2px; border-radius: 8px; }
 .lesson-code pre { margin: 4px 0 12px; padding: 10px; border-radius: 8px; background: var(--code-bg); color: #d6dde5; font: 12.5px/1.6 var(--mono); overflow-x: auto; }
+
+/* The presenter's camera: a square in the simulator view, large in the corner over the slides. */
+body { --cam: min(300px, 17vw); }
+body.presenting { --cam: min(36vw, 62vh); }
+body.presenting .cam-bubble { right: 0; bottom: 0; border-radius: 28px 0 0 0; box-shadow: none; }
+body.presenting.show-camera .presenter .slide-text { padding-right: 38cqw; }
+
+/* Green screen on: just the person, no box. */
+.cam-key { display: none; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); pointer-events: none; }
+.cam-bubble.keyed { background: transparent; box-shadow: none !important; border-radius: 0 !important; overflow: visible; }
+.cam-bubble.keyed video { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.cam-bubble.keyed .cam-key { display: block; }
+
+/* Teach mode views: the layout has the slides, the circuit alone, or the code alone. */
+body.teach-circuit .layout { grid-template-columns: var(--lesson-w) var(--pal-w) minmax(0, 1fr) 0 0; }
+body.teach-circuit .side { display: none; }
+body.teach-code .layout { grid-template-columns: var(--lesson-w) var(--pal-w) 0 0 minmax(0, 1fr); }
+body.teach-code .stage { visibility: hidden; }
+body.teach-code .side { width: min(1300px, 100%); justify-self: center; }
+body.teach-code .cm-editor { font-size: 26px; }
+
+/* The bar and its More menu. */
+.teach-bar { align-items: center; }
+.teach-bar .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.teach-more {
+  position: absolute; right: 0; bottom: calc(100% + 8px); display: none; flex-direction: column; gap: 4px; padding: 8px; min-width: 200px;
+  background: var(--panel); border: 1px solid var(--border-2); border-radius: 12px; box-shadow: var(--shadow);
+}
+.teach-more.open { display: flex; }
+.teach-more .row { display: flex; gap: 4px; }
+.teach-more .row .btn { flex: 1; }
+.teach-more .mic-level { width: 100%; }
+body.recording .more-btn { background: #b62324; border-color: #b62324; color: #fff; }

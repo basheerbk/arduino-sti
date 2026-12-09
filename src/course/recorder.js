@@ -1,6 +1,7 @@
 // Built-in recorder for Teach mode: a webcam bubble, and recording of this tab with the microphone.
 // Everything stays in the browser; the video is saved to the teacher's computer.
 import { h, toast } from '../ui/dialogs.js';
+import { createKeyer } from './chromakey.js';
 
 const TYPES = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'];
 
@@ -18,14 +19,15 @@ const stopTracks = (stream) => stream?.getTracks().forEach((t) => t.stop());
  * @param onCamera   called with true/false when the webcam bubble appears or goes
  * @returns { buttons, toggleCamera(), toggleRecord(), togglePause() }
  */
-export function createRecorder({ fileName, onCamera }) {
+export function createRecorder({ fileName, onCamera, onRecording }) {
   // ---------------------------------------------------------------- Webcam bubble
 
   const video = h('video');
   video.muted = true;
   video.autoplay = true;
   video.playsInline = true;
-  const bubble = h('div', 'cam-bubble', video);
+  const keyed = h('canvas', 'cam-key');
+  const bubble = h('div', 'cam-bubble', video, keyed);
   bubble.title = 'Drag to move. Scroll to resize.';
   bubble.hidden = true;
   document.body.append(bubble);
@@ -52,8 +54,49 @@ export function createRecorder({ fileName, onCamera }) {
   bubble.addEventListener('wheel', (e) => {
     e.preventDefault();
     const w = bubble.offsetWidth * (e.deltaY < 0 ? 1.08 : 0.92);
-    bubble.style.width = `${Math.max(160, Math.min(innerWidth * 0.6, w))}px`;
+    bubble.style.width = `${Math.max(160, Math.min(innerWidth * 0.6, innerHeight * 0.9, w))}px`;
   });
+
+  /** Back to the default size and corner (they differ for slides and for the simulator). */
+  function resetBubble() {
+    for (const k of ['left', 'top', 'right', 'bottom', 'width']) bubble.style[k] = '';
+  }
+
+  // Green screen: the picture is drawn through a filter that makes the green transparent.
+  const GREEN_KEY = 'uno-sim-greenscreen';
+  let keyer = null;
+  let green = false;
+  const wantGreen = () => localStorage.getItem(GREEN_KEY) === '1';
+
+  function applyGreen() {
+    green = !!camera && wantGreen();
+    if (green) {
+      keyer ??= createKeyer(video, keyed);
+      if (!keyer) {
+        green = false;
+        toast('Green screen needs a browser with WebGL', 'error', 4000);
+      } else {
+        const found = keyer.start();
+        window.__keyKind = found; // for tests
+        if (!found) toast('Could not find a plain background in the corners of the picture, so a standard green is used', 'warn', 5000);
+      }
+    } else keyer?.stop();
+    bubble.classList.toggle('keyed', green);
+    greenButton.classList.toggle('primary', green);
+    greenButton.textContent = green ? 'Background: removed (X)' : 'Remove background (X)';
+  }
+
+  function toggleGreen() {
+    localStorage.setItem(GREEN_KEY, wantGreen() ? '0' : '1');
+    if (!camera) toast(wantGreen() ? 'Background removal will be on when the camera starts' : 'Background removal off');
+    applyGreen();
+  }
+
+  /** [ and ] : remove less or more of the green. */
+  function adjustGreen(by) {
+    if (!keyer || !green) return;
+    toast(`Background removal strength ${Math.round((keyer.setTolerance(keyer.tolerance + by) / 0.4) * 100)}%`);
+  }
 
   async function toggleCamera() {
     if (cameraBusy) return;
@@ -65,12 +108,14 @@ export function createRecorder({ fileName, onCamera }) {
       try {
         camera = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } } });
         video.srcObject = camera;
+        await video.play().catch(() => {});
       } catch (err) {
         toast(reason(err, 'Camera'), 'error', 5000);
       }
       cameraBusy = false;
     }
     bubble.hidden = !camera;
+    applyGreen();
     camButton.classList.toggle('primary', !!camera);
     onCamera?.(!!camera);
   }
@@ -225,6 +270,7 @@ export function createRecorder({ fileName, onCamera }) {
   };
   const camButton = button('Camera (C)', toggleCamera);
   const recButton = button('● Record (V)', toggleRecord);
+  const greenButton = button('Remove background (X)', toggleGreen);
   const pauseButton = button('Pause (K)', togglePause);
   const level = h('span', 'mic-level', h('i'));
   level.title = 'Microphone level';
@@ -239,8 +285,9 @@ export function createRecorder({ fileName, onCamera }) {
     pauseButton.textContent = paused ? 'Resume (K)' : 'Pause (K)';
     pauseButton.hidden = level.hidden = !rec;
     if (rec) document.title = `${paused ? '❚❚' : '●'} ${time} ${rec.title}`;
+    onRecording?.(!!rec);
   }
   update();
 
-  return { buttons: [camButton, recButton, pauseButton, level], toggleCamera, toggleRecord, togglePause };
+  return { camButton, buttons: [greenButton, recButton, pauseButton, level], toggleCamera, toggleRecord, togglePause, resetBubble, toggleGreen, adjustGreen };
 }

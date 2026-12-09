@@ -260,13 +260,30 @@ export async function startLesson(app) {
 
   const stage = h('div', 'presenter-stage');
   const presenter = h('div', 'presenter', stage);
-  const close = button('presenter-close', teaching ? 'Demo (S)' : 'Close (Esc)', () => present(false));
+  const close = button('presenter-close', teaching ? 'Circuit (S)' : 'Close (Esc)', () => closePresenter());
   presenter.append(close);
   presenter.hidden = true;
   document.body.append(presenter);
 
+  // Teach mode shows one of three things: the slides, the circuit, or the code.
+  let teachView = 'presentation';
+  let lastWork = 'circuit'; // where S goes back to
+  const viewButtons = {};
+  function setView(v) {
+    teachView = v;
+    if (v !== 'presentation') lastWork = v;
+    document.body.classList.toggle('teach-circuit', v === 'circuit');
+    document.body.classList.toggle('teach-code', v === 'code');
+    for (const [name, b] of Object.entries(viewButtons)) b.classList.toggle('primary', name === v);
+    present(v === 'presentation');
+    frame();
+  }
+  const closePresenter = () => (teaching ? setView(lastWork) : present(false));
+
   function present(on) {
     presenting = on;
+    document.body.classList.toggle('presenting', on);
+    recorder?.resetBubble();
     presenter.hidden = !on;
     render();
   }
@@ -290,7 +307,7 @@ export async function startLesson(app) {
       else if (teaching) advance(by);
       else return;
       e.preventDefault();
-    } else if (key === 'escape' && presenting) present(false);
+    } else if (key === 'escape' && presenting) closePresenter();
     else if (teaching && teachKeys[key]) {
       e.preventDefault();
       teachKeys[key]();
@@ -306,7 +323,10 @@ export async function startLesson(app) {
     frame();
   };
   const teachKeys = {
-    s: () => present(!presenting),
+    s: () => setView(teachView === 'presentation' ? lastWork : 'presentation'),
+    1: () => setView('presentation'),
+    2: () => setView('circuit'),
+    3: () => setView('code'),
     z: () => {
       zoomed = !zoomed;
       if (!zoomed) return editor.fit(bounds);
@@ -318,6 +338,9 @@ export async function startLesson(app) {
     c: () => recorder.toggleCamera(),
     v: () => recorder.toggleRecord(),
     k: () => recorder.togglePause(),
+    x: () => recorder.toggleGreen(),
+    '[': () => recorder.adjustGreen(-0.02),
+    ']': () => recorder.adjustGreen(0.02),
     h: () => document.body.classList.toggle('caption'),
     g: () => {
       guideOn = !guideOn;
@@ -335,24 +358,24 @@ export async function startLesson(app) {
         document.body.classList.toggle('show-camera', on);
         frame();
       },
+      onRecording: (on) => document.body.classList.toggle('recording', on),
     });
     document.getElementById('side').append(h('div', 'camera-box'));
     if (lesson.serial) document.body.classList.add('show-serial');
 
-    const bar = h(
+    // The bar: the three views and the camera. Everything else is under "More", or on a key.
+    for (const [name, label] of [['presentation', 'Presentation'], ['circuit', 'Circuit'], ['code', 'Code']]) {
+      viewButtons[name] = button('btn small', label, () => setView(name));
+    }
+    const more = h(
       'div',
-      'teach-bar',
-      button('btn small', '‹', () => (presenting ? goSlide(slide - 1) : advance(-1))),
-      button('btn small', '›', () => (presenting ? goSlide(slide + 1) : advance(1))),
-      button('btn small', 'Slides (S)', teachKeys.s),
-      button('btn small', 'Zoom (Z)', teachKeys.z),
-      button('btn small', 'Parts (P)', teachKeys.p),
+      'teach-more',
+      h('div', 'row', button('btn small', '‹ Back', () => (presenting ? goSlide(slide - 1) : advance(-1))), button('btn small', 'Next ›', () => (presenting ? goSlide(slide + 1) : advance(1)))),
       ...recorder.buttons,
-      button('btn small', 'Guide (G)', teachKeys.g),
-      button('btn small', 'Title (H)', teachKeys.h),
-      button('btn small', 'Full screen (F)', teachKeys.f),
       button('btn small', 'Exit', exit.onclick),
     );
+    const moreButton = button('btn small more-btn', 'More ⋯', () => more.classList.toggle('open'));
+    const bar = h('div', 'teach-bar', ...Object.values(viewButtons), recorder.camButton, moreButton, more);
     document.body.append(bar);
 
     // Click line numbers to light up the lines being explained; click again to let go.
@@ -368,7 +391,10 @@ export async function startLesson(app) {
     const wake = () => {
       bar.classList.add('show');
       clearTimeout(idle);
-      idle = setTimeout(() => bar.classList.remove('show'), 1800);
+      idle = setTimeout(() => {
+        bar.classList.remove('show');
+        more.classList.remove('open');
+      }, 1800);
     };
     window.addEventListener(
       'pointermove',
@@ -404,5 +430,5 @@ export async function startLesson(app) {
   render();
   mark();
   frame();
-  if (teaching) present(true);
+  if (teaching) setView('presentation');
 }
