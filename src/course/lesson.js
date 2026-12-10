@@ -121,7 +121,9 @@ export async function startLesson(app) {
   await new Promise((r) => requestAnimationFrame(r));
   const bounds = editor.bounds();
   const guides = buildGuides(editor, lesson);
-  const frame = () => requestAnimationFrame(() => editor.fit(bounds));
+  // With the background removed the canvas runs under the presenter, so keep the circuit left of them.
+  const fitCircuit = () => editor.fit(bounds, document.body.classList.contains('cutout') ? innerWidth * 0.3 : 0);
+  const frame = () => requestAnimationFrame(fitCircuit);
 
   async function showStep() {
     if (app.isRunning()) app.stop();
@@ -283,7 +285,6 @@ export async function startLesson(app) {
   function present(on) {
     presenting = on;
     document.body.classList.toggle('presenting', on);
-    recorder?.resetBubble();
     presenter.hidden = !on;
     render();
   }
@@ -329,7 +330,7 @@ export async function startLesson(app) {
     3: () => setView('code'),
     z: () => {
       zoomed = !zoomed;
-      if (!zoomed) return editor.fit(bounds);
+      if (!zoomed) return fitCircuit();
       const r = editor.canvas.getBoundingClientRect();
       const over = mouse.x >= r.left && mouse.x <= r.right && mouse.y >= r.top && mouse.y <= r.bottom;
       editor.zoomBy(1.8, over ? mouse.x : undefined, over ? mouse.y : undefined);
@@ -353,14 +354,13 @@ export async function startLesson(app) {
   if (teaching) {
     recorder = createRecorder({
       fileName: `class${String(lesson.number).padStart(2, '0')}-${lessonId}`,
-      // Keep a space free under the code, so the webcam bubble doesn't cover anything.
+      // The camera takes a column on the right; the lesson moves over to make room.
       onCamera: (on) => {
         document.body.classList.toggle('show-camera', on);
         frame();
       },
       onRecording: (on) => document.body.classList.toggle('recording', on),
     });
-    document.getElementById('side').append(h('div', 'camera-box'));
     if (lesson.serial) document.body.classList.add('show-serial');
 
     // The bar: the three views and the camera. Everything else is under "More", or on a key.
@@ -430,5 +430,8 @@ export async function startLesson(app) {
   render();
   mark();
   frame();
-  if (teaching) setView('presentation');
+  if (teaching) {
+    setView('presentation');
+    recorder.startCamera();
+  }
 }

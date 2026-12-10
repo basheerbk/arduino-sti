@@ -550,10 +550,12 @@ export class Editor {
     return { minX, minY, maxX, maxY };
   }
 
-  fit(box) {
+  /** Fits `box` (default: everything) into the canvas, leaving `right` pixels of it free. */
+  fit(box, right = 0) {
     if (!this.project.parts.length) return;
     const { minX, minY, maxX, maxY } = box ?? this.bounds();
-    const r = this.canvas.getBoundingClientRect();
+    const full = this.canvas.getBoundingClientRect();
+    const r = { width: full.width - right, height: full.height };
     const pad = 40;
     const zoom = Math.min(2, Math.max(0.25, Math.min((r.width - pad * 2) / (maxX - minX), (r.height - pad * 2) / (maxY - minY))));
     this.view = { zoom, x: (r.width - (maxX - minX) * zoom) / 2 - minX * zoom, y: (r.height - (maxY - minY) * zoom) / 2 - minY * zoom };

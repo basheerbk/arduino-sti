@@ -1,9 +1,7 @@
-// Green (or other coloured) screen and white wall removal for the webcam, on the graphics card
-// so it keeps up at full frame rate.
-// Coloured screen: pixels close to the key colour (compared by hue and saturation, not brightness,
-// so shadows on the screen still count) become transparent; leftover green on edges is toned down.
-// White wall: pixels that are both bright and colourless become transparent. Skin is colourful
-// and hair is dark, so they stay; white clothes would not.
+// Green (or other coloured) screen removal for the webcam, on the graphics card so it keeps up
+// at full frame rate. Pixels close to the key colour (compared by hue and saturation, not
+// brightness, so shadows on the screen still count) become transparent; leftover green on the
+// edges is toned down.
 
 const VERTEX = `attribute vec2 p; varying vec2 uv;
 void main() { uv = p * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }`;
@@ -13,20 +11,13 @@ varying vec2 uv;
 uniform sampler2D tex;
 uniform vec3 key;
 uniform float tolerance;
-uniform float plain; // 1 for a white or grey wall, 0 for a coloured screen
 uniform float spill; // 1 to tone down green on the edges
 const float SOFT = 0.1;
 vec2 chroma(vec3 c) { return vec2(-0.169 * c.r - 0.331 * c.g + 0.5 * c.b, 0.5 * c.r - 0.419 * c.g - 0.081 * c.b); }
 void main() {
   vec3 c = texture2D(tex, uv).rgb;
   float alpha = smoothstep(tolerance, tolerance + SOFT, distance(chroma(c), chroma(key)));
-  if (plain > 0.5) {
-    float light = dot(c, vec3(0.299, 0.587, 0.114));
-    float keyLight = dot(key, vec3(0.299, 0.587, 0.114));
-    float colourful = smoothstep(tolerance * 0.4, tolerance * 0.4 + 0.05, length(chroma(c)));
-    float dark = smoothstep(keyLight - 0.15 - tolerance, keyLight - 0.03 - tolerance, light);
-    alpha = max(colourful, 1.0 - dark);
-  } else if (spill > 0.5) {
+  if (spill > 0.5) {
     // Green spill: on kept pixels, green can't exceed red and blue by much.
     float limit = max(c.r, c.b);
     c.g = c.g > limit ? mix(c.g, limit, 0.8) : c.g;
@@ -34,8 +25,8 @@ void main() {
   gl_FragColor = vec4(c * alpha, alpha);
 }`;
 
-export const DEFAULT_KEY = [0, 0.69, 0.25];
-export const DEFAULT_TOLERANCE = 0.15;
+const DEFAULT_KEY = [0, 0.69, 0.25];
+const DEFAULT_TOLERANCE = 0.15;
 
 /** Works on the pixels of `video`, drawing into `canvas`. Returns null if WebGL isn't available. */
 export function createKeyer(video, canvas) {
@@ -66,12 +57,11 @@ export function createKeyer(video, canvas) {
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
   const uKey = gl.getUniformLocation(program, 'key');
   const uTol = gl.getUniformLocation(program, 'tolerance');
-  const uPlain = gl.getUniformLocation(program, 'plain');
   const uSpill = gl.getUniformLocation(program, 'spill');
 
   let running = false;
   let key = DEFAULT_KEY;
-  let kind = 'green'; // 'green' | 'colour' | 'white'
+  let kind = 'green'; // 'green' | 'colour'
   let tolerance = DEFAULT_TOLERANCE;
 
   function draw() {
@@ -84,7 +74,6 @@ export function createKeyer(video, canvas) {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
     gl.uniform3fv(uKey, key);
     gl.uniform1f(uTol, tolerance);
-    gl.uniform1f(uPlain, kind === 'white' ? 1 : 0);
     gl.uniform1f(uSpill, kind === 'green' ? 1 : 0);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
@@ -122,22 +111,21 @@ export function createKeyer(video, canvas) {
     if (close < 3) return null;
     const [r, g, b] = color;
     if (g > r * 1.25 && g > b * 1.25) return { color, kind: 'green' };
-    const colourless = Math.max(r, g, b) - Math.min(r, g, b) < 0.1;
-    if (colourless && (r + g + b) / 3 > 0.55) return { color, kind: 'white' };
     return Math.max(r, g, b) - Math.min(r, g, b) > 0.25 ? { color, kind: 'colour' } : null;
   }
 
   return {
-    /** Starts drawing; looks for the screen in the corners. Returns 'green', 'colour', 'white', or null if not found. */
+    /** Starts drawing; looks for the screen in the corners. Returns 'green', 'colour', or null if there is no coloured screen. */
     start() {
       const found = sample();
-      key = found?.color ?? DEFAULT_KEY;
-      kind = found?.kind ?? 'green';
+      if (!found) return null;
+      key = found.color;
+      kind = found.kind;
       if (!running) {
         running = true;
         loop();
       }
-      return found?.kind ?? null;
+      return kind;
     },
     stop() {
       running = false;

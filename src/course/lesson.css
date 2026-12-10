@@ -66,7 +66,7 @@ body.lesson-mode .pal-thumb { width: 64px; }
 body:not(.teach) .presenter-close { opacity: 0.85; }
 
 /* ================================================================ Teach mode (recording) */
-.step-caption, .camera-box { display: none; }
+.step-caption { display: none; }
 body.teach { --lesson-w: 0px; --pal-w: 0px; }
 body.teach.show-parts { --pal-w: 96px; }
 body.teach .layout { --side-w: min(760px, 40vw) !important; }
@@ -84,17 +84,6 @@ body.teach.caption .step-caption {
   max-width: calc(100% - 170px); padding: 10px 18px; border-radius: 10px;
   background: #111820; color: #fff; font-size: 22px; font-weight: 600; pointer-events: none;
 }
-body.teach.show-camera .camera-box {
-  display: grid; place-items: center; flex: none; aspect-ratio: 1; width: var(--cam); align-self: flex-end; margin-bottom: 20px;
-  border-radius: 10px;
-}
-/* Sits over the free space under the code, and over the slides. */
-.cam-bubble {
-  position: fixed; right: 16px; bottom: 16px; width: var(--cam); aspect-ratio: 1; z-index: 52;
-  overflow: hidden; border-radius: 14px; background: #000; box-shadow: var(--shadow); cursor: move; touch-action: none;
-}
-.cam-bubble video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; pointer-events: none; }
-body.teach .toast.error, body.teach .toast.warn { visibility: visible; }
 .btn.recording { background: #b62324; border-color: #b62324; color: #fff; }
 .mic-level { align-self: center; width: 56px; height: 8px; border-radius: 4px; background: var(--panel-3); overflow: hidden; }
 .mic-level i { display: block; height: 100%; width: 0; background: var(--ok); transition: width 0.1s; }
@@ -142,15 +131,28 @@ body.teach .toast.error, body.teach .toast.warn { visibility: visible; }
 .pal-item.guide { outline: 2px solid #ff2d95; outline-offset: -2px; border-radius: 8px; }
 .lesson-code pre { margin: 4px 0 12px; padding: 10px; border-radius: 8px; background: var(--code-bg); color: #d6dde5; font: 12.5px/1.6 var(--mono); overflow-x: auto; }
 
-/* The presenter's camera: a square in the simulator view, large in the corner over the slides. */
-body { --cam: min(300px, 17vw); }
-body.presenting { --cam: min(36vw, 62vh); }
-body.presenting .cam-bubble { right: 0; bottom: 0; border-radius: 28px 0 0 0; box-shadow: none; }
-body.presenting.show-camera .presenter .slide-text { padding-right: 38cqw; }
+/* The presenter's camera: a fixed column down the right side. Everything else moves left of it. */
+body.teach { --cam-w: 0px; }
+body.teach.show-camera { --cam-w: 30vw; padding-right: var(--cam-w); }
+.cam-bubble { position: fixed; top: 0; right: 0; bottom: 0; width: var(--cam-w); z-index: 52; overflow: hidden; background: #000; }
+.cam-bubble video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; }
+body.teach .presenter { right: var(--cam-w); background: #fff; }
+body.teach .teach-bar { left: calc((100% - var(--cam-w)) / 2); }
 
-/* Green screen on: just the person, no box. */
-.cam-key { display: none; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); pointer-events: none; }
-.cam-bubble.keyed { background: transparent; box-shadow: none !important; border-radius: 0 !important; overflow: visible; }
+/* Background removed: just the person, standing on the bottom edge, on the same colour as the view. */
+.cam-key {
+  display: none; position: absolute; bottom: 0; right: 18vw; height: 70%; width: auto; max-width: none;
+  transform: translateX(50%) scaleX(-1);
+  /* If you lean out of the camera's picture, fade there instead of ending in a hard line. */
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
+}
+/* No panel: the view carries on underneath, and only the lesson's content keeps to the left. */
+.cam-bubble.keyed { background: transparent; pointer-events: none; overflow: visible; } /* the whole width of the picture, so shoulders and hands aren't cut */
+body.teach.show-camera.cutout { padding-right: 0; }
+body.teach.cutout .side { margin-right: var(--cam-w); }
+body.teach.cutout .presenter { right: 0; padding-right: var(--cam-w); }
+body.teach.cutout .hud { right: calc(var(--cam-w) + 12px); }
 .cam-bubble.keyed video { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .cam-bubble.keyed .cam-key { display: block; }
 
@@ -174,3 +176,7 @@ body.teach-code .cm-editor { font-size: 26px; }
 .teach-more .row .btn { flex: 1; }
 .teach-more .mic-level { width: 100%; }
 body.recording .more-btn { background: #b62324; border-color: #b62324; color: #fff; }
+
+/* Errors and "saved" messages still show while teaching. */
+body.teach .toast.error, body.teach .toast.warn { visibility: visible; }
+body.teach .presenter-stage { width: min(100vw - var(--cam-w), 100vh * 16 / 9); }

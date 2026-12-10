@@ -1,4 +1,4 @@
-// Built-in recorder for Teach mode: a webcam bubble, and recording of this tab with the microphone.
+// Built-in recorder for Teach mode: a webcam column, and recording of this tab with the microphone.
 // Everything stays in the browser; the video is saved to the teacher's computer.
 import { h, toast } from '../ui/dialogs.js';
 import { createKeyer } from './chromakey.js';
@@ -27,75 +27,73 @@ export function createRecorder({ fileName, onCamera, onRecording }) {
   video.autoplay = true;
   video.playsInline = true;
   const keyed = h('canvas', 'cam-key');
-  const bubble = h('div', 'cam-bubble', video, keyed);
-  bubble.title = 'Drag to move. Scroll to resize.';
+  const cut = h('canvas', 'cam-key'); // the person, found by the segmenter
+  const bubble = h('div', 'cam-bubble', video, keyed, cut);
   bubble.hidden = true;
   document.body.append(bubble);
   let camera = null;
   let cameraBusy = false;
 
-  bubble.addEventListener('pointerdown', (e) => {
-    const box = bubble.getBoundingClientRect();
-    const dx = e.clientX - box.left;
-    const dy = e.clientY - box.top;
-    bubble.setPointerCapture(e.pointerId);
-    const move = (ev) => {
-      bubble.style.left = `${Math.max(0, Math.min(innerWidth - box.width, ev.clientX - dx))}px`;
-      bubble.style.top = `${Math.max(0, Math.min(innerHeight - box.height, ev.clientY - dy))}px`;
-      bubble.style.right = bubble.style.bottom = 'auto';
-    };
-    const up = () => {
-      bubble.removeEventListener('pointermove', move);
-      bubble.removeEventListener('pointerup', up);
-    };
-    bubble.addEventListener('pointermove', move);
-    bubble.addEventListener('pointerup', up);
-  });
-  bubble.addEventListener('wheel', (e) => {
-    e.preventDefault();
-    const w = bubble.offsetWidth * (e.deltaY < 0 ? 1.08 : 0.92);
-    bubble.style.width = `${Math.max(160, Math.min(innerWidth * 0.6, innerHeight * 0.9, w))}px`;
-  });
+  // Background removal. A coloured screen is filtered by its colour (cleanest edges); anything
+  // else (a white wall, a room) goes to the segmenter, which finds the person.
+  let wantRemoval = true; // every visit starts with the background removed; X turns it off for now
+  let keyer = null;
+  let segmenter = null; // a promise once asked for
+  let active = null; // the filter in use: keyer or segmenter
+  let removed = false;
+  let turn = 0; // so a slow load can't undo a later choice
 
-  /** Back to the default size and corner (they differ for slides and for the simulator). */
-  function resetBubble() {
-    for (const k of ['left', 'top', 'right', 'bottom', 'width']) bubble.style[k] = '';
+  function show(canvas) {
+    removed = !!canvas;
+    keyed.hidden = canvas !== keyed;
+    cut.hidden = canvas !== cut;
+    bubble.classList.toggle('keyed', removed);
+    document.body.classList.toggle('cutout', removed);
+    greenButton.classList.toggle('primary', removed);
+    greenButton.textContent = removed ? 'Background: removed (X)' : 'Remove background (X)';
+    onCamera?.(!!camera);
   }
 
-  // Green screen: the picture is drawn through a filter that makes the green transparent.
-  const GREEN_KEY = 'uno-sim-greenscreen';
-  let keyer = null;
-  let green = false;
-  const wantGreen = () => localStorage.getItem(GREEN_KEY) === '1';
+  async function applyRemoval() {
+    const mine = ++turn;
+    active?.stop();
+    active = null;
+    if (!camera || !wantRemoval) return show(null);
 
-  function applyGreen() {
-    green = !!camera && wantGreen();
-    if (green) {
-      keyer ??= createKeyer(video, keyed);
-      if (!keyer) {
-        green = false;
-        toast('Green screen needs a browser with WebGL', 'error', 4000);
-      } else {
-        const found = keyer.start();
-        window.__keyKind = found; // for tests
-        if (!found) toast('Could not find a plain background in the corners of the picture, so a standard green is used', 'warn', 5000);
-      }
-    } else keyer?.stop();
-    bubble.classList.toggle('keyed', green);
-    greenButton.classList.toggle('primary', green);
-    greenButton.textContent = green ? 'Background: removed (X)' : 'Remove background (X)';
+    keyer ??= createKeyer(video, keyed);
+    if (keyer?.start()) {
+      active = keyer;
+      return show(keyed);
+    }
+    keyer?.stop();
+    try {
+      segmenter ??= import('./segment.js').then((m) => m.createSegmenter(video, cut));
+      const found = await segmenter;
+      if (mine !== turn) return;
+      active = found;
+      found.start();
+      show(cut);
+    } catch (err) {
+      segmenter = null;
+      console.error(err);
+      if (mine !== turn) return;
+      show(null);
+      toast('Background removal could not start, so the normal picture is shown', 'error', 5000);
+    }
   }
 
   function toggleGreen() {
-    localStorage.setItem(GREEN_KEY, wantGreen() ? '0' : '1');
-    if (!camera) toast(wantGreen() ? 'Background removal will be on when the camera starts' : 'Background removal off');
-    applyGreen();
+    wantRemoval = !(camera ? removed : wantRemoval);
+    if (!camera) toast(wantRemoval ? 'Background removal will be on when the camera starts' : 'Background removal off');
+    applyRemoval();
   }
 
-  /** [ and ] : remove less or more of the green. */
+  /** [ and ] : keep more of the picture, or cut closer. */
   function adjustGreen(by) {
-    if (!keyer || !green) return;
-    toast(`Background removal strength ${Math.round((keyer.setTolerance(keyer.tolerance + by) / 0.4) * 100)}%`);
+    if (!active) return;
+    if (active === keyer) keyer.setTolerance(keyer.tolerance + by);
+    else active.adjust(by * 2.5);
+    toast(by > 0 ? 'Removing more' : 'Removing less');
   }
 
   async function toggleCamera() {
@@ -109,15 +107,29 @@ export function createRecorder({ fileName, onCamera, onRecording }) {
         camera = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } } });
         video.srcObject = camera;
         await video.play().catch(() => {});
+        await new Promise((r) => setTimeout(r, 700)); // let the exposure settle before looking for the backdrop
       } catch (err) {
         toast(reason(err, 'Camera'), 'error', 5000);
       }
       cameraBusy = false;
     }
     bubble.hidden = !camera;
-    applyGreen();
+    applyRemoval();
     camButton.classList.toggle('primary', !!camera);
     onCamera?.(!!camera);
+  }
+
+  const CAMERA_KEY = 'uno-sim-camera';
+
+  /** The teacher's own choice, remembered for next time. */
+  async function chooseCamera() {
+    if (cameraBusy) return;
+    await toggleCamera();
+    localStorage.setItem(CAMERA_KEY, camera ? '1' : '0');
+  }
+
+  function startCamera() {
+    if (!camera && !cameraBusy && localStorage.getItem(CAMERA_KEY) !== '0') toggleCamera();
   }
 
   // ---------------------------------------------------------------- Recording
@@ -268,7 +280,7 @@ export function createRecorder({ fileName, onCamera, onRecording }) {
     };
     return b;
   };
-  const camButton = button('Camera (C)', toggleCamera);
+  const camButton = button('Camera (C)', chooseCamera);
   const recButton = button('● Record (V)', toggleRecord);
   const greenButton = button('Remove background (X)', toggleGreen);
   const pauseButton = button('Pause (K)', togglePause);
@@ -289,5 +301,5 @@ export function createRecorder({ fileName, onCamera, onRecording }) {
   }
   update();
 
-  return { camButton, buttons: [greenButton, recButton, pauseButton, level], toggleCamera, toggleRecord, togglePause, resetBubble, toggleGreen, adjustGreen };
+  return { camButton, buttons: [greenButton, recButton, pauseButton, level], toggleCamera: chooseCamera, startCamera, toggleRecord, togglePause, toggleGreen, adjustGreen };
 }
