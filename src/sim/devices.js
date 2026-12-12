@@ -100,7 +100,8 @@ class Stepper {
 class LCDI2C {
   constructor({ engine, part, el, netlist }) {
     Object.assign(this, { engine, part, el });
-    this.wired = netlist.arduinoPin(part.id, 'SDA') === 18 && netlist.arduinoPin(part.id, 'SCL') === 19;
+    const [sda, scl] = engine.board.type === 'esp32' ? [21, 22] : [18, 19];
+    this.wired = netlist.arduinoPin(part.id, 'SDA') === sda && netlist.arduinoPin(part.id, 'SCL') === scl;
     this.address = Number(part.props.address ?? 0x27);
     this.ddram = new Uint8Array(128).fill(32);
     this.cgram = new Uint8Array(64);

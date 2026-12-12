@@ -1,4 +1,4 @@
-// Connects the virtual Uno to the wired circuit: solves the circuit whenever the
+// Connects the virtual board to the wired circuit: solves the circuit whenever the
 // sketch changes a pin, feeds voltages back into input/analog pins, and updates parts.
 import { CATALOG } from '../parts/catalog.js';
 import { solve } from '../circuit/solver.js';
@@ -6,10 +6,10 @@ import { pinKey } from '../circuit/netlist.js';
 import { VirtualUno, PinState, CLOCK_HZ } from '../arduino/runtime.js';
 import { LIBS } from '../arduino/libraries.js';
 import { DEVICES, I2CBus } from './devices.js';
+import { BOARDS, boardPart } from '../boards.js';
 
 const { Low, High, Input, InputPullUp } = PinState;
 const NET_KEYS = ['a', 'b', 'c', 'p', 'n', 'vcc', 'gnd'];
-const UNO_PIN_NAMES = [...Array(14).keys()].map(String).concat(['A0', 'A1', 'A2', 'A3', 'A4', 'A5']);
 const LED_FULL_CURRENT = 0.012; // A — LED looks fully bright at this current
 
 export class Engine {
@@ -23,7 +23,7 @@ export class Engine {
   constructor({ program, project, netlist, elements, state, onWarnings, onSerial, onError, onFrame }) {
     Object.assign(this, { project, netlist, elements, state, onWarnings, onError, onFrame });
     this.i2c = new I2CBus();
-    this.mcu = new VirtualUno(program, LIBS);
+    this.mcu = new VirtualUno(program, LIBS, BOARDS[boardPart(project).type]);
     this.mcu.onSerial = onSerial;
     this.mcu.onError = (e) => {
       this.stop();
@@ -33,12 +33,14 @@ export class Engine {
     this.mcu.i2c = this.i2c;
     this.running = false;
 
-    this.uno = project.parts.find((p) => p.type === 'uno');
-    this.unoEl = elements.get(this.uno.id);
-    this.ground = netlist.net(this.uno.id, 'GND.1');
-    this.pinNets = UNO_PIN_NAMES.map((n) => netlist.net(this.uno.id, n));
+    this.boardPart = boardPart(project);
+    this.board = BOARDS[this.boardPart.type];
+    this.boardEl = elements.get(this.boardPart.id);
+    this.ground = netlist.net(this.boardPart.id, this.board.ground);
+    this.pinNets = [];
+    for (const [pin, name] of this.board.pins) this.pinNets[pin] = netlist.net(this.boardPart.id, name);
 
-    this.modes = new Array(20).fill(Input);
+    this.modes = new Array(this.board.pinCount).fill(Input);
     this.claimed = new Set();
     this.pinListeners = new Map();
     this.cache = new Map();
@@ -155,18 +157,13 @@ export class Engine {
   }
 
   arduinoElements() {
-    const u = this.uno.id;
-    const n = (name) => this.netlist.net(u, name);
     const g = this.ground;
-    const list = [
-      { kind: 'src', p: n('5V'), n: g, v: 5, r: 0.05, tag: '5V' },
-      { kind: 'src', p: n('3.3V'), n: g, v: 3.3, r: 0.2, tag: '3.3V' },
-      { kind: 'src', p: n('IOREF'), n: g, v: 5, r: 1, tag: 'IOREF' },
-    ];
-    for (let pin = 0; pin < 20; pin++) {
+    const high = this.board.volts;
+    const list = this.board.supplies.map(([name, v, r]) => ({ kind: 'src', p: this.netlist.net(this.boardPart.id, name), n: g, v, r, tag: name }));
+    for (const [pin] of this.board.pins) {
       const m = this.modes[pin];
-      if (m === High || m === Low) list.push({ kind: 'src', p: this.pinNets[pin], n: g, v: m === High ? 5 : 0, r: 25, tag: pin });
-      else if (m === InputPullUp) list.push({ kind: 'src', p: this.pinNets[pin], n: g, v: 5, r: 35000, tag: 'pullup' });
+      if (m === High || m === Low) list.push({ kind: 'src', p: this.pinNets[pin], n: g, v: m === High ? high : 0, r: 25, tag: pin });
+      else if (m === InputPullUp) list.push({ kind: 'src', p: this.pinNets[pin], n: g, v: high, r: 35000, tag: 'pullup' });
     }
     return list;
   }
@@ -192,7 +189,7 @@ export class Engine {
 
   onPortChange() {
     const changed = [];
-    for (let pin = 0; pin < 20; pin++) {
+    for (const [pin] of this.board.pins) {
       const m = this.mcu.pinState(pin);
       if (m !== this.modes[pin]) changed.push([pin, m, this.modes[pin]]);
     }
@@ -219,13 +216,13 @@ export class Engine {
         if (e.kind === 'load' && !!prev.results[i]?.on !== !!sol.results[i]?.on) this.edges[i]++;
       });
     }
-    for (let pin = 0; pin < 20; pin++) {
+    for (const [pin] of this.board.pins) {
       const m = this.modes[pin];
       if ((m === Input || m === InputPullUp) && !this.claimed.has(pin)) {
-        this.mcu.setInput(pin, sol.volts(this.pinNets[pin]) > 2.5);
+        this.mcu.setInput(pin, sol.volts(this.pinNets[pin]) > this.board.volts / 2);
       }
+      this.mcu.analog[pin] = Math.max(0, Math.min(this.board.volts, sol.volts(this.pinNets[pin])));
     }
-    for (let ch = 0; ch < 6; ch++) this.mcu.analog[ch] = Math.max(0, Math.min(5, sol.volts(this.pinNets[14 + ch])));
   }
 
   integrate(now) {
@@ -236,7 +233,7 @@ export class Engine {
         if (e.kind === 'led') this.acc[i] += r.current * dt;
         else if (e.kind === 'load' && r.on) this.acc[i] += dt;
       });
-      if (this.modes[13] === High) this.acc13 = (this.acc13 ?? 0) + dt;
+      if (this.modes[this.board.ledPin] === High) this.accLed = (this.accLed ?? 0) + dt;
     }
     this.lastT = now;
   }
@@ -288,10 +285,10 @@ export class Engine {
       }
     });
     this.tone = tone;
-    this.unoEl.led13 = (this.acc13 ?? 0) / span > 0.02;
+    this.board.setLed(this.boardEl, (this.accLed ?? 0) / span > 0.02);
     this.acc.fill(0);
     this.edges.fill(0);
-    this.acc13 = 0;
+    this.accLed = 0;
     this.frameStart = now;
 
     this.updateModuleViews();
@@ -330,8 +327,8 @@ export class Engine {
       if (e.kind === 'led' && r.current > 0.03) {
         w.push(`${label}: ${Math.round(r.current * 1000)} mA — it would burn out. Add a 220Ω resistor in series.`);
       } else if (e.kind === 'src' && typeof e.tag === 'number' && Math.abs(r.current) > 0.04) {
-        w.push(`Pin ${e.tag < 14 ? 'D' + e.tag : 'A' + (e.tag - 14)} is delivering ${Math.round(Math.abs(r.current) * 1000)} mA (max 40 mA). Check for a short or missing resistor.`);
-      } else if (e.kind === 'src' && (e.tag === '5V' || e.tag === '3.3V') && Math.abs(r.current) > 0.5) {
+        w.push(`Pin ${this.board.pinText(e.tag)} is delivering ${Math.round(Math.abs(r.current) * 1000)} mA (max 40 mA). Check for a short or missing resistor.`);
+      } else if (e.kind === 'src' && this.board.supplies.some(([name]) => name === e.tag) && Math.abs(r.current) > 0.5) {
         w.push(`Short circuit on the ${e.tag} pin!`);
       } else if (e.kind === 'vsrc' && Math.abs(r.current) > 1) {
         w.push(`9V battery is short-circuited!`);

@@ -22,8 +22,8 @@ const around = (x, y1, y2) => (A, B) => [[A.x, y1], [x, y1], [x, y2], [B.x, y2]]
 const sideDown = (x, y) => (A, B) => [[x, A.y], [x, y], [B.x, y]];
 
 class Builder {
-  constructor() {
-    this.parts = [{ id: 'uno', type: 'uno', x: UX, y: UY, rot: 0, props: {} }];
+  constructor(board = 'uno') {
+    this.parts = [{ id: board, type: board, x: UX, y: UY, rot: 0, props: {} }];
     this.wires = [];
     this.n = 0;
   }
@@ -91,6 +91,36 @@ void loop() {
   digitalWrite(LED, HIGH);
   delay(500);
   digitalWrite(LED, LOW);
+  delay(500);
+}
+`);
+  },
+
+  'ESP32: Blink an LED': () => {
+    const b = new Builder('esp32');
+    const bb = breadboard(b);
+    b.onBoard('led', 'A', bb, 'f14', { color: 'red' });
+    b.onBoard('resistor', '1', bb, 'g7', { value: '220' });
+    b.wire(`${bb}:j7`, `${bb}:bn7`, BLACK);
+    b.wire('esp32:D4', `${bb}:j14`, ORANGE, (A, B) => [[B.x, A.y]]);
+    b.wire('esp32:GND.1', `${bb}:bn3`, BLACK, (A, B) => [[A.x + 30, A.y], [A.x + 30, UY - 26], [B.x, UY - 26]]);
+    return b.done(`// ESP32: blinks the LED on GPIO4 and the built-in LED on GPIO2
+const int LED = 4;
+
+void setup() {
+  pinMode(LED, OUTPUT);
+  pinMode(LED_BUILTIN, OUTPUT);
+  Serial.begin(115200);
+}
+
+void loop() {
+  digitalWrite(LED, HIGH);
+  digitalWrite(LED_BUILTIN, HIGH);
+  Serial.println("on");
+  delay(500);
+  digitalWrite(LED, LOW);
+  digitalWrite(LED_BUILTIN, LOW);
+  Serial.println("off");
   delay(500);
 }
 `);

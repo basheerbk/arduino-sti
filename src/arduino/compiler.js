@@ -9,6 +9,8 @@
 // Integer math follows the Uno's AVR rules (int is 16 bits, long is 32 bits, float and
 // double are both 32-bit floats), so overflows behave like on the real board.
 
+import { currentBoard } from '../boards.js';
+
 export class CompileError extends Error {
   constructor(message, line = 1, col = 1) {
     super(message);
@@ -169,6 +171,19 @@ const CONSTANTS = {
   DEG_TO_RAD: [Math.PI / 180, 'f'], RAD_TO_DEG: [180 / Math.PI, 'f'], EULER: [Math.E, 'f'],
   M_PI: [Math.PI, 'f'],
 };
+// What an ESP32 sketch sees differently. Its int is 32 bits, as is every small value in a sum.
+const ESP32_CONSTANTS = {
+  ...CONSTANTS,
+  LED_BUILTIN: [2, 'u8'],
+  A0: [36, 'u8'], A3: [39, 'u8'], A4: [32, 'u8'], A5: [33, 'u8'], A6: [34, 'u8'], A7: [35, 'u8'],
+  SDA: [21, 'u8'], SCL: [22, 'u8'],
+  INT_MAX: [2147483647, 'i32'], INT_MIN: [-2147483648, 'i32'], UINT_MAX: [4294967295, 'u32'],
+};
+delete ESP32_CONSTANTS.A1; // ADC pins that the DevKit does not bring out
+delete ESP32_CONSTANTS.A2;
+let consts = CONSTANTS;
+let wide = false; // true while compiling for a board with 32-bit ints
+
 const FLOAT_CONSTS = { NAN: 'NaN', INFINITY: 'Infinity' };
 
 /** Every name the editor can suggest. */
@@ -200,7 +215,7 @@ const typeName = (t) => {
   return base + t.dims.map((d) => `[${d ?? ''}]`).join('');
 };
 const RANK = { i16: 0, u16: 1, i32: 2, u32: 3 };
-const promote = (k) => (k === 'f' ? 'f' : k === 'u16' || k === 'i32' || k === 'u32' ? k : 'i16');
+const promote = (k) => (k === 'f' ? 'f' : k === 'i32' || k === 'u32' ? k : wide ? 'i32' : k === 'u16' ? k : 'i16');
 
 function wrapInt(c, k) {
   switch (k) {
@@ -315,7 +330,7 @@ function preprocess(src) {
     if (dir === 'include') {
       const inc = /^\s*[<"]([^>"]+)[>"]/.exec(rest);
       if (!inc) throw new CompileError('#include expects <FILENAME> or "FILENAME"', line);
-      const name = inc[1].trim();
+      const name = inc[1].trim() === 'ESP32Servo.h' ? 'Servo.h' : inc[1].trim();
       if (!(name in LIBRARIES)) {
         const avail = ['Servo.h', 'LiquidCrystal_I2C.h', 'DHT.h', 'Stepper.h', 'NewPing.h', 'Wire.h'].join(', ');
         throw new CompileError(`"${name}" isn't available in the simulator — only the kit's libraries are: ${avail}`, line);
@@ -589,16 +604,16 @@ class Parser {
     let k;
     if (base === null) {
       if (longs) k = unsigned ? 'u32' : 'i32';
-      else if (unsigned) k = 'u16';
-      else if (signed || short) k = 'i16';
+      else if (unsigned) k = wide ? 'u32' : 'u16';
+      else if (signed || short) k = signed && wide ? 'i32' : 'i16';
       else throw this.err(`expected a type before '${start.v}'`, start);
     } else if (this.classes.has(base)) k = 'obj:' + base;
-    else if (this.enums.has(base)) k = 'i16';
+    else if (this.enums.has(base)) k = wide ? 'i32' : 'i16';
     else {
       k = {
         void: 'void', bool: 'bool', boolean: 'bool', char: unsigned ? 'u8' : signed ? 'i8' : 'char', byte: 'u8', uint8_t: 'u8', int8_t: 'i8',
-        int: longs ? (unsigned ? 'u32' : 'i32') : unsigned ? 'u16' : 'i16', short: unsigned ? 'u16' : 'i16', int16_t: 'i16', uint16_t: 'u16', word: 'u16',
-        size_t: 'u16', long: unsigned ? 'u32' : 'i32', int32_t: 'i32', uint32_t: 'u32', int64_t: 'i32', uint64_t: 'u32',
+        int: longs || wide ? (unsigned ? 'u32' : 'i32') : unsigned ? 'u16' : 'i16', short: unsigned ? 'u16' : 'i16', int16_t: 'i16', uint16_t: 'u16', word: 'u16',
+        size_t: wide ? 'u32' : 'u16', long: unsigned ? 'u32' : 'i32', int32_t: 'i32', uint32_t: 'u32', int64_t: 'i32', uint64_t: 'u32',
         float: 'f', double: 'f', String: 'String',
       }[base];
     }
@@ -1431,7 +1446,7 @@ class Gen {
       case 'id': {
         const s = this.lookup(e.name);
         if (s) return s.constVal;
-        if (CONSTANTS[e.name]) return CONSTANTS[e.name][0];
+        if (consts[e.name]) return consts[e.name][0];
         if (/^B[01]{1,8}$/.test(e.name)) return parseInt(e.name.slice(1), 2);
         return undefined;
       }
@@ -1583,7 +1598,9 @@ class Gen {
         const u = e.suf.includes('u');
         const l = e.suf.includes('l');
         let k;
-        if (!l && !u && v <= 32767) k = 'i16';
+        if (wide && !u && v <= 2147483647) k = 'i32';
+        else if (wide && v <= 4294967295) k = 'u32';
+        else if (!l && !u && v <= 32767) k = 'i16';
         else if (!l && (u || e.hex) && v <= 65535) k = 'u16';
         else if (!u && v <= 2147483647) k = 'i32';
         else k = 'u32';
@@ -1690,8 +1707,8 @@ class Gen {
       if (s.constVal !== undefined && isInt(s.t)) return { c: s.constVal < 0 ? `(${s.constVal})` : String(s.constVal), t: s.t, zero: s.constVal === 0 };
       return { c: s.js, t: s.t };
     }
-    if (CONSTANTS[e.name]) {
-      const [v, k] = CONSTANTS[e.name];
+    if (consts[e.name]) {
+      const [v, k] = consts[e.name];
       return { c: v < 0 ? `(${v})` : String(v), t: T(k), zero: v === 0 };
     }
     if (FLOAT_CONSTS[e.name]) return { c: FLOAT_CONSTS[e.name], t: T('f') };
@@ -2085,6 +2102,11 @@ const BUILTINS = {
   analogRead: fn('$.analogRead', 'i16', ['u8']),
   analogWrite: fn('$.analogWrite', 'void', ['u8', 'i16']),
   analogReference: fn('$.nop', 'void', ['u8']),
+  analogReadResolution: fn('$.analogReadResolution', 'void', ['u8']),
+  ledcAttach: fn('$.ledcAttach', 'bool', ['u8', 'u32', 'u8']),
+  ledcSetup: fn('$.ledcSetup', 'u32', ['u8', 'u32', 'u8']),
+  ledcAttachPin: fn('$.ledcAttachPin', 'void', ['u8', 'u8']),
+  ledcWrite: fn('$.ledcWrite', 'void', ['u8', 'u32']),
   delay: fn('$.delay', 'void', ['u32'], { gen: true }),
   delayMicroseconds: fn('$.delayMicroseconds', 'void', ['u16'], { gen: true }),
   millis: fn('$.millis', 'u32', []),
@@ -2294,6 +2316,8 @@ KNOWN_NAMES.wire = Object.keys(WIRE_META);
  * factory($, $lib) → { init, setup, loop, serialEvent } generator functions.
  */
 export function compile(source) {
+  wide = currentBoard().type === 'esp32';
+  consts = wide ? ESP32_CONSTANTS : CONSTANTS;
   try {
     const pp = preprocess(source);
     const toks = expandMacros(lex(pp.text), pp.macros);

@@ -1,5 +1,6 @@
 // Turns parts + wires into electrical nets (groups of pins that are connected).
 import { CATALOG } from '../parts/catalog.js';
+import { BOARDS, boardPart } from '../boards.js';
 
 const SNAP_DIST = 4; // px: a part pin this close to a breadboard hole is plugged into it
 
@@ -27,13 +28,6 @@ class UnionFind {
 }
 
 export const pinKey = (partId, pin) => `${partId}:${pin}`;
-
-/** Arduino Uno header pin name -> Arduino pin number (0–19). */
-export function unoPinNumber(name) {
-  if (/^\d+$/.test(name)) return Number(name);
-  const m = /^A([0-5])(\.2)?$/.exec(name);
-  return m ? 14 + Number(m[1]) : null;
-}
 
 /**
  * @param project { parts: [{id,type,...}], wires: [{from:{part,pin}, to:{part,pin}}] }
@@ -115,12 +109,12 @@ export function buildNetlist(project, geom) {
 
   // Which Arduino pin (if any) each net reaches
   const arduinoPinOfNet = new Map();
-  const uno = project.parts.find((p) => p.type === 'uno');
-  if (uno) {
-    for (const p of pinsByPart.get(uno.id)) {
-      const num = unoPinNumber(p.name);
+  const board = boardPart(project);
+  if (board) {
+    for (const p of pinsByPart.get(board.id)) {
+      const num = BOARDS[board.type].pinNumber(p.name);
       if (num === null) continue;
-      const net = netOf.get(pinKey(uno.id, p.name));
+      const net = netOf.get(pinKey(board.id, p.name));
       if (!arduinoPinOfNet.has(net)) arduinoPinOfNet.set(net, num);
     }
   }

@@ -1,4 +1,5 @@
 // Drag-and-drop circuit editor: parts, jumper wires, breadboard snapping, pan/zoom, undo.
+import { BOARDS, boardPart } from '../boards.js';
 import { CATALOG, createPartElement } from '../parts/catalog.js';
 import { PITCH } from '../parts/custom.js';
 import { buildNetlist } from '../circuit/netlist.js';
@@ -180,7 +181,12 @@ export class Editor {
         return existing;
       }
     }
-    const part = this.mountPart({ id: type === 'uno' ? 'uno' : newId(type), type, x, y, rot: 0, props: { ...def.defaults, ...props } });
+    if (type in BOARDS && boardPart(this.project)) {
+      // a project has one board
+      this.select({ kind: 'part', id: boardPart(this.project).id });
+      return boardPart(this.project);
+    }
+    const part = this.mountPart({ id: type in BOARDS ? type : newId(type), type, x, y, rot: 0, props: { ...def.defaults, ...props } });
     const el = this.elements.get(part.id);
     (el.updateComplete ?? Promise.resolve()).then(() => {
       // center on the drop point, then snap the first pin to the grid
@@ -196,7 +202,7 @@ export class Editor {
   }
 
   removePart(id) {
-    if (id === 'uno') return;
+    if (this.part(id)?.type in BOARDS) return;
     this.project.parts = this.project.parts.filter((p) => p.id !== id);
     this.project.wires = this.project.wires.filter((w) => w.from.part !== id && w.to.part !== id);
     this.wrappers.get(id)?.remove();

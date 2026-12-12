@@ -88,7 +88,7 @@
         <div class="panel serial-panel" id="serialPanel">
           <div class="panel-head">
             <span class="panel-title">Serial Monitor</span>
-            <span class="muted small">9600 baud</span>
+            <span id="baud" class="muted small">9600 baud</span>
             <span class="spacer"></span>
             <label class="chk" title="Keep the newest output in view"><input type="checkbox" id="autoscroll" checked /> Autoscroll</label>
             <label class="chk" title="Show the simulation time of each line"><input type="checkbox" id="timestamps" /> Time</label>
@@ -97,7 +97,7 @@
           <div id="serialHint" class="serial-hint" hidden></div>
           <pre id="serialOut" class="serial-out" data-empty="Text from Serial.print() appears here."></pre>
           <form id="serialForm" class="serial-in">
-            <input id="serialInput" placeholder="Send a message to the Uno" autocomplete="off" />
+            <input id="serialInput" placeholder="Send a message to the board" autocomplete="off" />
             <select id="lineEnding" title="Line ending added to each message">
               <option value="nl">Newline</option>
               <option value="none">No line ending</option>

@@ -1,7 +1,8 @@
 import '@wokwi/elements';
 import { CATALOG, PALETTE, createPartElement } from './parts/catalog.js';
 import { Editor, WIRE_COLORS } from './editor/editor.js';
-import { buildNetlist, unoPinNumber } from './circuit/netlist.js';
+import { buildNetlist } from './circuit/netlist.js';
+import { BOARDS, boardPart, currentBoard, setBoard } from './boards.js';
 import { Engine } from './sim/engine.js';
 import { PROJECTS, DEFAULT_PROJECT } from './projects.js';
 import { createCodeEditor } from './ui/code-editor.js';
@@ -61,13 +62,20 @@ const editor = new Editor($('canvas'), {
 
 function pinLabel(part, pin) {
   if (part.type === 'uno') {
-    const n = unoPinNumber(pin);
-    if (n !== null && n < 14) return `Arduino D${n}${[3, 5, 6, 9, 10, 11].includes(n) ? ' (PWM ~)' : ''}${n === 2 || n === 3 ? ' · interrupt' : ''}`;
+    const n = BOARDS.uno.pinNumber(pin);
+    if (n !== null && n < 14) return `Arduino D${n}${BOARDS.uno.pwmFreq(n) ? ' (PWM ~)' : ''}${n === 2 || n === 3 ? ' · interrupt' : ''}`;
     if (pin.startsWith('GND')) return 'Arduino GND';
     if (pin.endsWith('.2')) return `Arduino ${pin.slice(0, 2)} (${pin.startsWith('A4') ? 'SDA' : 'SCL'})`;
     if (pin === 'A4') return 'Arduino A4 (SDA)';
     if (pin === 'A5') return 'Arduino A5 (SCL)';
     return `Arduino ${pin}`;
+  }
+  if (part.type === 'esp32') {
+    const board = BOARDS.esp32;
+    const n = board.pinNumber(pin);
+    if (n === null) return pin.startsWith('GND') ? 'ESP32 GND' : `ESP32 ${pin}`;
+    const notes = [!board.canOutput(n) && 'input only', board.analogPin(n) >= 0 && 'analog', n === 2 && 'built-in LED', n === 21 && 'SDA', n === 22 && 'SCL'];
+    return [`ESP32 GPIO${n}`, ...notes.filter(Boolean)].join(' · ');
   }
   if (part.type === 'breadboard') return `Breadboard ${pin}`;
   const names = { A: 'Anode (+)', C: 'Cathode (–)', VCC: 'VCC (+5V)', GND: 'GND' };
@@ -337,7 +345,7 @@ function renderInspector(sel) {
     inspector.append(row);
   }
 
-  if (part.type !== 'uno') {
+  if (!(part.type in BOARDS)) {
     const rot = h('button', 'btn small');
     rot.innerHTML = `${icon('rotate', 14)} Rotate`;
     rot.title = 'Rotate (R)';
@@ -387,6 +395,7 @@ function save() {
 }
 
 async function loadProject(p, name) {
+  setBoard(boardPart(p)?.type); // before the code goes in, so it is checked for this board
   clearTimeout(saveTimer);
   if (engine) stop();
   projectName.value = p.name ?? name ?? 'Untitled project';
@@ -418,7 +427,9 @@ projectName.addEventListener('keydown', (e) => {
 
 $('newProject').addEventListener('click', async () => {
   if (!(await confirmReplace('Start a new empty project?'))) return;
-  await loadProject({ name: 'Untitled project', code: EMPTY_SKETCH, parts: [{ id: 'uno', type: 'uno', x: 300, y: 300, rot: 0, props: {} }], wires: [] });
+  const type = await chooseBoard();
+  if (!type) return;
+  await loadProject({ name: 'Untitled project', code: EMPTY_SKETCH, parts: [{ id: type, type, x: 300, y: 300, rot: 0, props: {} }], wires: [] });
   toast('New project');
 });
 
@@ -462,6 +473,26 @@ $('projectFile').addEventListener('change', async (e) => {
   }
 });
 
+/** New project: which board? Resolves to its type, or null if closed. */
+function chooseBoard() {
+  return new Promise((resolve) => {
+    let picked = null;
+    const buttons = Object.values(BOARDS).map((board) => {
+      const b = h('button', `btn${board === currentBoard() ? ' primary' : ''}`, board.name);
+      b.onclick = () => {
+        picked = board.type;
+        m.close();
+      };
+      return b;
+    });
+    const m = modal([h('p', 'confirm-text', 'Which board is this project for?'), h('div', 'modal-actions', ...buttons)], {
+      title: 'New project',
+      className: 'small',
+      onClose: () => resolve(picked),
+    });
+  });
+}
+
 // ---------- share link
 
 $('shareProject').addEventListener('click', async () => {
@@ -503,7 +534,7 @@ function openGallery() {
   const grid = h('div', 'gallery');
   for (const name of Object.keys(PROJECTS)) {
     const p = PROJECTS[name]();
-    const kinds = [...new Set(p.parts.map((x) => x.type).filter((t) => t !== 'uno' && t !== 'breadboard' && t !== 'resistor'))];
+    const kinds = [...new Set(p.parts.map((x) => x.type).filter((t) => !(t in BOARDS) && t !== 'breadboard' && t !== 'resistor'))];
     const main = kinds[kinds.length > 1 && kinds[0] === 'lcd' ? 1 : 0] ?? 'led';
     const desc = (/^\/\/\s*(.+)$/m.exec(p.code)?.[1] ?? '').replace(/\.$/, '');
     const thumb = h('div', 'card-thumb');
@@ -572,7 +603,7 @@ function start() {
 function run(program) {
   clearSerial();
   const netlist = buildNetlist(editor.project, { pins: (p) => editor.pins(p) });
-  const unoEl = editor.elements.get('uno');
+  const boardEl = editor.elements.get(boardPart(editor.project).id);
   let speedAvg = 1;
   let prevSec = 0;
   let hintShown = false;
@@ -582,7 +613,10 @@ function run(program) {
     netlist,
     elements: editor.elements,
     state: editor.runtime,
-    onSerial,
+    onSerial(text, at) {
+      $('baud').textContent = `${engine.mcu.Serial.baud || 9600} baud`;
+      onSerial(text, at);
+    },
     onWarnings: showWarnings,
     onError(err) {
       runtimeProblem = err;
@@ -595,7 +629,7 @@ function run(program) {
       $('simTime').textContent = `Stopped · line ${err.line}`;
     },
     onFrame(eng, dt) {
-      unoEl.ledTX = performance.now() < txUntil;
+      boardEl.ledTX = performance.now() < txUntil;
       setTone(eng.tone ?? 0);
       const sec = eng.seconds;
       if (dt > 0) speedAvg = speedAvg * 0.95 + ((sec - prevSec) / (dt / 1000)) * 0.05;
@@ -610,7 +644,7 @@ function run(program) {
       }
     },
   });
-  unoEl.ledPower = true;
+  boardEl.ledPower = true;
   editor.setLocked(true);
   setRunUi(true);
   engine.start();
@@ -821,7 +855,7 @@ function openHelp() {
     'div',
     'help',
     h('h3', null, 'How it works'),
-    h('p', null, 'Your sketch runs right here in the browser — no upload and no compiler. The simulator understands the Arduino language and the libraries for the parts in this kit, and checks your code as you type. Ints are 16-bit and floats 32-bit, just like on a real Uno.'),
+    h('p', null, 'Your sketch runs right here in the browser — no upload and no compiler. The simulator understands the Arduino language and the libraries for the parts in this kit, and checks your code as you type. An int is 16-bit on the Uno and 32-bit on the ESP32, like on the real boards. Wi-Fi and Bluetooth are not simulated.'),
     h('h3', null, 'Libraries you can #include'),
     h('div', 'lib-grid', ...libs.map(([n, d]) => h('div', 'lib', h('b', null, n), d))),
     h('h3', null, 'Built in'),

@@ -5,12 +5,13 @@
 // scheduler interleave timed events (PWM edges, tone(), servo pulses, sensor echoes) at
 // the exact cycle they belong to.
 
+import { BOARDS } from '../boards.js';
+
 export const CLOCK_HZ = 16_000_000;
 export const PinState = { Low: 0, High: 1, Input: 2, InputPullUp: 3 };
 
 const US = 16; // cycles per microsecond
 const MS = 16_000;
-const PWM_PINS = { 3: 490, 5: 976, 6: 976, 9: 490, 10: 490, 11: 490 };
 const RUN = 0, WAIT_TIME = 1, WAIT_PIN = 2, WAIT_SERIAL = 3, HALTED = 4;
 
 // ---------------------------------------------------------------- formatting (Arduino Print class)
@@ -302,7 +303,11 @@ export class VirtualUno {
    * @param program result of compile()
    * @param libs    classes for library objects (libraries.js)
    */
-  constructor(program, libs) {
+  constructor(program, libs, board = BOARDS.uno) {
+    this.board = board;
+    this.adcBits = board.adcBits;
+    this.ledcChannels = {}; // ESP32 ledc: channel -> { freq, max, pins }
+    this.ledcPins = {}; // ESP32 ledcAttach: pin -> { freq, max }
     this.now = 0; // program time (cycles)
     this.clock = 0; // simulated up to here
     this.lim = 0; // the program pauses once now reaches this
@@ -312,13 +317,13 @@ export class VirtualUno {
     this.waitUntil = Infinity;
     this.waitPin = -1;
     this.woke = false;
-    this.ddr = new Uint8Array(20);
-    this.port = new Uint8Array(20);
-    this.input = new Uint8Array(20);
-    this.analog = new Float64Array(6);
-    this.pwm = new Array(20).fill(null);
+    this.ddr = new Uint8Array(board.pinCount);
+    this.port = new Uint8Array(board.pinCount);
+    this.input = new Uint8Array(board.pinCount);
+    this.analog = new Float64Array(board.pinCount); // volts, by pin number
+    this.pwm = new Array(board.pinCount).fill(null);
     this.toneState = null;
-    this.isr = [null, null];
+    this.isr = {};
     this.inIsr = false;
     this.queue = new EventQueue();
     this.Serial = new SerialPort(this);
@@ -491,7 +496,7 @@ export class VirtualUno {
     if (this.input[pin] === value) return;
     this.input[pin] = value;
     if (this.state === WAIT_PIN) this.wake(WAIT_PIN, pin);
-    const n = pin === 2 ? 0 : pin === 3 ? 1 : -1;
+    const n = this.board.interrupt(pin);
     const isr = n >= 0 && this.isr[n];
     if (isr && !this.ddr[pin]) {
       const m = isr.mode;
@@ -525,7 +530,7 @@ export class VirtualUno {
     this.pwm[pin] = null;
   }
   validPin(pin) {
-    return pin >= 0 && pin < 20;
+    return this.board.validPin(pin);
   }
 
   // ---------- Arduino API (called from translated code)
@@ -535,6 +540,7 @@ export class VirtualUno {
     this.now += 50;
     if (!this.validPin(pin)) return;
     const prev = this.pinState(pin);
+    if (mode === 1 && !this.board.canOutput(pin)) return;
     if (mode === 1) this.ddr[pin] = 1;
     else {
       this.ddr[pin] = 0;
@@ -545,7 +551,7 @@ export class VirtualUno {
   }
   digitalWrite(pin, v) {
     this.now += 64;
-    if (!this.validPin(pin)) return;
+    if (!this.board.canOutput(pin)) return;
     this.stopPwm(pin);
     const level = v ? 1 : 0;
     if (this.port[pin] === level) return;
@@ -559,25 +565,31 @@ export class VirtualUno {
   }
   analogRead(pin) {
     this.now += 112 * US;
-    const ch = pin >= 14 ? pin - 14 : pin;
-    if (ch < 0 || ch > 5) return 0;
-    const v = Math.max(0, Math.min(5, this.analog[ch]));
-    return Math.min(1023, Math.floor((v * 1024) / 5));
+    const ch = this.board.analogPin(pin);
+    if (ch < 0) return 0;
+    const full = 1 << this.adcBits;
+    return Math.min(full - 1, Math.floor((this.analog[ch] * full) / this.board.volts));
+  }
+  analogReadResolution(bits) {
+    this.adcBits = Math.max(1, Math.min(12, bits));
   }
   analogWrite(pin, val) {
     this.now += 80;
-    if (!this.validPin(pin)) return;
+    if (!this.board.canOutput(pin)) return;
+    this.pwmOut(pin, Math.max(0, Math.min(255, val)), 255, this.board.pwmFreq(pin));
+  }
+  /** `val` out of `max` as a square wave at `freq` Hz (0 = this pin can't, so just HIGH or LOW). */
+  pwmOut(pin, val, max, freq) {
     this.stopPwm(pin);
     const prev = this.pinState(pin);
     this.ddr[pin] = 1;
-    val = Math.max(0, Math.min(255, val));
-    if (val === 0 || val === 255 || !PWM_PINS[pin]) {
-      this.port[pin] = (PWM_PINS[pin] ? val === 255 : val >= 128) ? 1 : 0;
+    if (val <= 0 || val >= max || !freq) {
+      this.port[pin] = (freq ? val >= max : val > max / 2) ? 1 : 0;
       if (this.pinState(pin) !== prev) this.notify();
       return;
     }
-    const period = CLOCK_HZ / PWM_PINS[pin];
-    const high = Math.round((period * val) / 255);
+    const period = CLOCK_HZ / Math.min(freq, 5000); // faster looks the same and only slows the page
+    const high = Math.round((period * val) / max);
     const h = { dead: false, evs: [] };
     const cycle = () => {
       if (h.dead) return;
@@ -586,6 +598,30 @@ export class VirtualUno {
     };
     this.pwm[pin] = h;
     cycle();
+  }
+
+  // ---------- ESP32 ledc (both the 3.x pin style and the 2.x channel style)
+
+  ledcAttach(pin, freq, bits) {
+    if (!this.board.canOutput(pin)) return false;
+    this.ledcPins[pin] = { freq, max: (1 << bits) - 1 };
+    return true;
+  }
+  ledcSetup(channel, freq, bits) {
+    this.ledcChannels[channel] = { freq, max: (1 << bits) - 1, pins: this.ledcChannels[channel]?.pins ?? [] };
+    return freq;
+  }
+  ledcAttachPin(pin, channel) {
+    if (this.board.canOutput(pin)) this.ledcChannels[channel]?.pins.push(pin);
+  }
+  ledcWrite(target, duty) {
+    this.now += 80;
+    const channel = this.ledcChannels[target];
+    const own = this.ledcPins[target];
+    const set = own ?? channel;
+    if (!set) return;
+    // A duty of exactly 2^bits also means "always on", as on the real chip.
+    for (const pin of own ? [target] : channel.pins) this.pwmOut(pin, Math.min(set.max, duty), set.max, set.freq);
   }
   *delay(ms) {
     yield* this.waitCycles(ms * MS);
@@ -650,13 +686,13 @@ export class VirtualUno {
     }
   }
   attachInterrupt(n, fn, mode) {
-    if (n === 0 || n === 1) this.isr[n] = { fn, mode };
+    if (n >= 0) this.isr[n] = { fn, mode };
   }
   detachInterrupt(n) {
-    if (n === 0 || n === 1) this.isr[n] = null;
+    this.isr[n] = null;
   }
   pinToInterrupt(pin) {
-    return pin === 2 ? 0 : pin === 3 ? 1 : -1;
+    return this.board.interrupt(pin);
   }
 
   // ---------- math helpers
@@ -752,7 +788,7 @@ export class VirtualUno {
         case 'd':
         case 'i':
           v = Number(v) || 0;
-          if (len !== 'l' && len !== 'll') v = (v << 16) >> 16; // %d reads a 16-bit int on the Uno
+          if (len !== 'l' && len !== 'll' && this.board.volts === 5) v = (v << 16) >> 16; // %d reads a 16-bit int on the Uno
           s = String(Math.trunc(v));
           if (flags.includes('+') && v >= 0) s = '+' + s;
           break;
@@ -761,7 +797,7 @@ export class VirtualUno {
         case 'X':
         case 'o': {
           v = Number(v) || 0;
-          v = len === 'l' || len === 'll' ? v >>> 0 : v & 0xffff;
+          v = len === 'l' || len === 'll' || this.board.volts !== 5 ? v >>> 0 : v & 0xffff;
           s = v.toString(conv === 'u' ? 10 : conv === 'o' ? 8 : 16);
           if (conv === 'X') s = s.toUpperCase();
           break;

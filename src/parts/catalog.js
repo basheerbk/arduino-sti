@@ -229,6 +229,15 @@ export const CATALOG = {
     hint: 'The Uno. Its pins are driven by your sketch.',
   },
 
+  esp32: {
+    label: 'ESP32 DevKit V1',
+    tag: 'wokwi-esp32-devkit-v1',
+    defaults: {},
+    single: true,
+    internal: () => [['GND.1', 'GND.2']],
+    hint: 'The ESP32. Its pins work at 3.3V. D34, D35, VP and VN are inputs only.',
+  },
+
   battery: {
     label: '9V Battery',
     tag: 'sim-battery-9v',
@@ -252,7 +261,7 @@ export const CATALOG = {
 /** Palette order (matches the kit list), plus extras. */
 export const PALETTE = [
   { title: 'Kit', types: ['led', 'buttonModule', 'pot', 'buzzer', 'servo', 'irSensor', 'ultrasonic', 'soil', 'lcd', 'dht11', 'ldr', 'water', 'stepper', 'sound'] },
-  { title: 'Build', types: ['breadboard', 'wire', 'resistor', 'uno', 'battery'] },
+  { title: 'Build', types: ['breadboard', 'wire', 'resistor', 'uno', 'esp32', 'battery'] },
   { title: 'Extras', types: ['pushbutton'] },
 ];
 
