@@ -254,7 +254,7 @@ try {
   for (const id of wanted) {
     await page.goto(APP + '?handout=' + id);
     await page.waitFor('window.sim && document.querySelector(".mode-card")');
-    await page.eval(() => [...document.querySelectorAll('button')].find((b) => /Just use the simulator/.test(b.textContent)).click());
+    await page.eval(() => document.querySelector('.mode-card.learn').click());
     await sleep(400);
     const { clip, code } = await page.eval(showCircuit, id);
     const circuit = (await page.send('Page.captureScreenshot', { format: 'png', clip })).data;

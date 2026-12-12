@@ -34,17 +34,14 @@ const MODULE_NAMES = {
   'Bonus project': 'Bonus projects',
 };
 
-/** Cards for picking a class, under the name of their module. */
-function lessonList(teach) {
-  const progress = teach ? {} : readProgress();
+/** Cards for picking the class to teach, under the name of their module. */
+function lessonList() {
   return h(
     'div',
     'lesson-list',
     ...Object.entries(LESSONS).flatMap(([id, l], i, all) => {
-      const p = progress[id];
-      const state = p?.done ? 'Completed' : p ? `Step ${p.step + 1} of ${l.steps.length}` : `${l.steps.length} steps`;
-      const card = h('button', 'lesson-card', h('span', 'num', `Class ${l.number}`), h('b', null, l.title), h('span', 'muted', state));
-      card.onclick = () => openLesson(id, teach);
+      const card = h('button', 'lesson-card', h('span', 'num', `Class ${l.number}`), h('b', null, l.title), h('span', 'muted', `${l.steps.length} steps`));
+      card.onclick = () => openLesson(id, true);
       const first = l.module !== all[i - 1]?.[1].module;
       return first ? [h('h4', 'lesson-module', MODULE_NAMES[l.module]), card] : [card];
     }),
@@ -52,20 +49,17 @@ function lessonList(teach) {
 }
 
 /**
- * Asks how to use the app: learn a class, teach one, or just build.
- * @param onPractice  called if the dialog closes without picking a class
+ * Asks how to use the app. Learning is the plain simulator: students follow the recorded
+ * video elsewhere and build here. Teaching picks a class to present and record.
+ * @param onPractice  called when the plain simulator is wanted, also if the dialog is just closed
  */
 export function chooseMode({ onPractice } = {}) {
-  let picked = false;
-  const card = (cls, title, text, teach) => {
+  let teach = false;
+  const card = (cls, title, text, onClick) => {
     const b = h('button', `mode-card ${cls}`, h('b', null, title), h('span', 'muted', text));
-    b.onclick = () => {
-      picked = true;
-      modal(lessonList(teach), { title: teach ? 'Which class are you teaching?' : 'Which class?', className: 'small', onClose: () => onPractice?.() });
-    };
+    b.onclick = onClick;
     return b;
   };
-  const practice = h('button', 'btn', 'Just use the simulator');
   const m = modal(
     h(
       'div',
@@ -74,14 +68,18 @@ export function chooseMode({ onPractice } = {}) {
       h(
         'div',
         'mode-cards',
-        card('learn', 'Learning mode', 'Follow a class step by step and build it yourself.', false),
-        card('teach', 'Teaching mode', 'Present the slides, show the circuit and record your video.', true),
+        card('learn', 'Learning mode', 'Open the simulator and build along with the video.', () => {
+          if (lessonId) location.href = `${location.pathname}?practice`;
+          else m.close();
+        }),
+        card('teach', 'Teaching mode', 'Present the slides, show the circuit and record your video.', () => {
+          teach = true;
+          modal(lessonList(), { title: 'Which class are you teaching?', className: 'small', onClose: () => onPractice?.() });
+        }),
       ),
-      practice,
     ),
-    { className: 'small', onClose: () => !picked && onPractice?.() },
+    { className: 'small', onClose: () => !teach && onPractice?.() },
   );
-  practice.onclick = () => m.close();
 }
 
 function slideView(slide) {

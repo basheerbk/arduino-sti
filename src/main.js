@@ -982,7 +982,6 @@ function openMoreMenu() {
     };
     moreMenu.append(b);
   };
-  item('chip', 'Lessons', 'lessonsBtn');
   item('examples', 'Examples', 'examplesBtn');
   item('file', 'New project', 'newProject');
   item('open', 'Open file', 'openProject');
@@ -1048,8 +1047,8 @@ async function boot() {
     if (!localStorage.getItem(WELCOME_KEY)) showWelcome();
   };
   // Opening the app asks for learning or teaching. "?practice" (added once the simulator is
-  // chosen, so a reload doesn't ask again) goes straight in.
-  if (new URLSearchParams(location.search).has('practice') || localStorage.getItem(SKIP_START_KEY)) return welcome();
+  // chosen, so a reload doesn't ask again) goes straight in, and so do phones: teaching needs a computer.
+  if (phone.matches || new URLSearchParams(location.search).has('practice') || localStorage.getItem(SKIP_START_KEY)) return welcome();
   chooseMode({
     onPractice: () => {
       history.replaceState(null, '', `${location.pathname}?practice`);
