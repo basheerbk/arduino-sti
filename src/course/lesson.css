@@ -101,7 +101,24 @@ body.teach.caption .step-caption {
   opacity: 0; pointer-events: none; transition: opacity 0.25s;
 }
 .teach-bar.show, .teach-bar:hover { opacity: 1; pointer-events: auto; }
-body.on-air .teach-bar { display: none; } /* never in the video; comes back on pause */
+/* While recording: no panel, just soft marks in a grey that reads on white slides and on dark ones.
+   At rest it is gone, even under the mouse; a click there still lands on its button. */
+.teach-bar .air { display: none; }
+body.on-air .teach-bar {
+  bottom: 3px; gap: 0; padding: 0 6px; border-color: transparent; border-radius: 999px; box-shadow: none;
+  background: rgba(125, 143, 152, 0.1); backdrop-filter: blur(10px); transition: opacity 0.2s;
+}
+body.on-air .teach-bar:not(.show) { opacity: 0; }
+body.on-air .teach-bar .btn, body.on-air .teach-bar .btn:hover:not(:disabled) { background: none; border-color: transparent; transition: none; color: #7b8d96; font-weight: 500; }
+body.on-air .teach-bar .btn:hover:not(:disabled), body.on-air .teach-bar .btn.primary { color: #12a594; }
+body.on-air .teach-bar .btn.primary { font-weight: 700; }
+body.on-air .teach-bar .air { display: inline-flex; min-width: 34px; height: 24px; align-items: center; justify-content: center; }
+body.on-air .teach-bar [aria-label='Back'], body.on-air .teach-bar [aria-label='Next'] { padding: 0 0 3px; font-size: 22px; line-height: 1; }
+/* A title slide has a teal strip along the bottom: sit above it, in its own light colours. */
+body.on-air.presenting:has(.presenter .sl-is-cover) .teach-bar { bottom: calc(1.4vw + 6px); }
+body.on-air.presenting:has(.presenter .sl-is-cover) .teach-bar .btn:not(.primary):not(:hover) { color: #a9c4c6; }
+body.on-air.presenting:has(.presenter .sl-is-cover) .teach-bar .btn.primary { color: #2fd0c0; }
+body.on-air .teach-bar .btn:not(.air):nth-child(n + 6), body.on-air .teach-more { display: none; } /* Camera, More */
 .cursor-halo {
   position: fixed; left: -18px; top: -18px; width: 36px; height: 36px; z-index: 70; pointer-events: none;
   border-radius: 50%; background: rgba(255, 196, 0, 0.28); border: 1.5px solid rgba(255, 170, 0, 0.7);
@@ -173,7 +190,7 @@ body.teach-code .cm-editor { font-size: 26px; }
 
 /* The bar and its More menu. */
 .teach-bar { align-items: center; }
-.teach-bar .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+body:not(.on-air) .teach-bar .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .teach-more {
   position: absolute; right: 0; bottom: calc(100% + 8px); display: none; flex-direction: column; gap: 4px; padding: 8px; min-width: 200px;
   background: var(--panel); border: 1px solid var(--border-2); border-radius: 12px; box-shadow: var(--shadow);

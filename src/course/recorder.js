@@ -17,7 +17,7 @@ const stopTracks = (stream) => stream?.getTracks().forEach((t) => t.stop());
 /**
  * @param fileName   name for the saved video, without extension
  * @param onCamera   called with true/false when the webcam bubble appears or goes
- * @param onRecording called with (recording, paused); the controls must be out of sight while it is (true, false)
+ * @param onRecording called with (recording, paused); the controls must turn see-through and hide while it is (true, false)
  * @returns { buttons, toggleCamera(), toggleRecord(), togglePause() }
  */
 export function createRecorder({ fileName, onCamera, onRecording }) {
@@ -254,7 +254,7 @@ export function createRecorder({ fileName, onCamera, onRecording }) {
   /** 3, 2, 1 on screen before the recording begins, so it isn't part of the video. */
   async function countdown() {
     const number = h('b');
-    const box = h('div', 'rec-countdown', number, h('p', null, 'The controls stay hidden while you record.'), h('p', null, 'K  pause and show them   ·   V  stop   ·   →  next   ·   1 2 3  slides, circuit, code'));
+    const box = h('div', 'rec-countdown', number, h('p', null, 'For the controls, move the mouse to the bottom edge.'), h('p', null, 'K  pause   ·   V  stop   ·   →  next   ·   1 2 3  slides, circuit, code'));
     document.body.append(box);
     for (const n of [3, 2, 1]) {
       number.textContent = n;

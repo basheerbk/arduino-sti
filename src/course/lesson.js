@@ -359,6 +359,7 @@ export async function startLesson(app) {
   let recorder = null;
   let onAir = false; // recording, and not paused
   let wake = null; // shows the bar for a moment
+  let rest = null; // hides it
   if (teaching) {
     recorder = createRecorder({
       fileName: `class${String(lesson.number).padStart(2, '0')}-${lessonId}`,
@@ -367,13 +368,14 @@ export async function startLesson(app) {
         document.body.classList.toggle('show-camera', on);
         frame();
       },
-      // The controls are only on screen when nothing is being recorded.
+      // While recording, the bar turns into a small see-through one, and starts out of sight.
       onRecording: (on, paused) => {
         document.body.classList.toggle('recording', on);
         const hidden = on && !paused;
         if (document.body.classList.toggle('on-air', hidden) !== onAir) {
           onAir = hidden;
-          if (!hidden) wake?.();
+          if (hidden) rest?.();
+          else wake?.();
         }
       },
     });
@@ -391,7 +393,24 @@ export async function startLesson(app) {
       button('btn small', 'Exit', exit.onclick),
     );
     const moreButton = button('btn small more-btn', 'More ⋯', () => more.classList.toggle('open'));
-    const bar = h('div', 'teach-bar', ...Object.values(viewButtons), recorder.camButton, moreButton, more);
+    // Only while recording: no menu to open, just what is needed mid-lesson.
+    const air = (text, label, onClick) => {
+      const b = button('btn small air', text, onClick);
+      b.setAttribute('aria-label', label);
+      return b;
+    };
+    const bar = h(
+      'div',
+      'teach-bar',
+      air('‹', 'Back', () => (presenting ? goSlide(slide - 1) : advance(-1))),
+      ...Object.values(viewButtons),
+      air('›', 'Next', () => (presenting ? goSlide(slide + 1) : advance(1))),
+      air('❚❚', 'Pause', () => recorder.togglePause()),
+      air('■', 'Stop', () => recorder.toggleRecord()),
+      recorder.camButton,
+      moreButton,
+      more,
+    );
     document.body.append(bar);
 
     // Click line numbers to light up the lines being explained; click again to let go.
@@ -404,13 +423,17 @@ export async function startLesson(app) {
     const halo = h('div', 'cursor-halo');
     document.body.append(halo);
     let idle = 0;
+    rest = () => {
+      clearTimeout(idle);
+      bar.classList.remove('show');
+      more.classList.remove('open');
+    };
     wake = () => {
       bar.classList.add('show');
       clearTimeout(idle);
       idle = setTimeout(() => {
         if (document.body.classList.contains('recording') && !onAir) return; // paused: stay, to carry on or stop
-        bar.classList.remove('show');
-        more.classList.remove('open');
+        rest();
       }, 1800);
     };
     window.addEventListener(
