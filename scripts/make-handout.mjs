@@ -2,7 +2,7 @@
 // Run with the dev server on (npm run dev), then:
 //   node scripts/make-handout.mjs          all lessons
 //   node scripts/make-handout.mjs c03 c08  some lessons
-// The text is in handout-lessons.mjs (Module 1) and src/course/more-lessons.js (the rest). Circuit pictures, part pictures and code come from the simulator.
+// The text is in src/course/module-1.js and src/course/more-lessons.js. Circuit pictures, part pictures and code come from the simulator.
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { launch, APP, sleep } from './lib/browser.mjs';
 import { HANDOUTS } from './handout-lessons.mjs';

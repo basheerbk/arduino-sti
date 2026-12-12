@@ -8,8 +8,10 @@
 .sl svg, .sl img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .sl svg text { font-family: inherit; }
 .sl i { font-style: normal; }
-.sl .sl-foot { font-size: 2.3em; margin-top: 1.1em; text-align: center; }
+.sl .sl-foot { font-size: 2.3em; margin-top: .8em; text-align: center; flex: none; }
 .sl-pic { min-height: 0; }
+.sl-pair { display: flex; gap: .8em; height: 100%; align-items: center; }
+.sl-pair > div { flex: 1; min-width: 0; height: 100%; }
 
 /* Cover */
 .sl-is-cover { background: #0f3d44; color: #fff; border-bottom: 1.4em solid #14b8b0; flex-direction: row; align-items: center; padding: 0 6em; }
@@ -19,6 +21,7 @@
 .sl .sl-cover-text h2 { font-size: 6.2em; color: #fff; border: 0; padding: 0; margin: .25em 0 .3em; }
 .sl-cover-text p { font-size: 2.6em; color: #d5eeec; }
 .sl-cover-art { position: absolute; right: 8em; top: 8em; width: 26em; height: 40em; }
+.sl-cover-art.panel { right: 6em; top: 13em; width: 30em; height: 30em; padding: 4em; background: #f3faf9; border-radius: 2.4em; }
 .sl .sl-traces { position: absolute; right: 0; top: 0; width: 46em; height: auto; opacity: .55; }
 
 /* Cards */
@@ -29,7 +32,13 @@
 .sl-cards.n5 .sl-pic { padding: 1em; }
 .sl-cards figcaption { text-align: center; padding-top: 1em; min-height: 6em; }
 .sl-cards.n5 figcaption { min-height: 8em; }
-.sl-cards.asked figcaption { min-height: 10.5em; }
+.sl-cards.asked { max-height: 37em; }
+.sl-cards.asked figcaption { min-height: 12.6em; }
+.sl-cards figcaption:empty { display: none; }
+.sl-cards.rows { gap: 1.2em 1.6em; max-height: 41em; }
+.sl-cards.rows .sl-pic { padding: .9em; }
+.sl-cards.rows figcaption { min-height: 5.4em; padding-top: .6em; }
+.sl-cards.rows figcaption b { font-size: 1.85em; }
 .sl-cards figcaption b { font-size: 2.3em; display: block; line-height: 1.2; }
 .sl-cards.n5 figcaption b { font-size: 1.95em; }
 .sl-cards figcaption span { font-size: 1.6em; color: #5c6b73; }
@@ -41,13 +50,19 @@
 .sl-chain { display: flex; align-items: flex-end; margin: auto 0; }
 .sl-chain figure { flex: 1; height: 32em; }
 .sl-chain.n4 figure { height: 28em; }
+.sl-chain.n5 figure { height: 26em; }
+.sl-chain.n2 { justify-content: center; }
+.sl-chain.n2 figure { flex: 0 1 34em; }
 .sl-chain .sl-pic { flex: 1; padding: 0 .8em 1.6em; }
-.sl-chain figcaption { border: .22em solid #0f6b6a; border-radius: 1.2em; text-align: center; padding: 1.1em .4em; }
+.sl-chain figcaption { border: .22em solid #0f6b6a; border-radius: 1.2em; text-align: center; padding: 0 .4em; height: 8em; flex: none; display: flex; flex-direction: column; justify-content: center; }
 .sl-chain b { display: block; font-size: 2.5em; line-height: 1.2; }
 .sl-chain figcaption span { font-size: 1.8em; }
-.sl-chain.n4 b { font-size: 2.2em; } .sl-chain.n4 figcaption span { font-size: 1.6em; }
-.sl-chain .sl-arrow { width: 15em; flex: none; padding: 0 .9em; margin-bottom: 2.3em; }
-.sl-chain.n4 .sl-arrow { width: 6em; padding: 0 .8em; margin-bottom: 2.5em; }
+.sl-chain.n4 b, .sl-chain.n5 b { font-size: 2.1em; line-height: 1.15; } .sl-chain.n4 figcaption span { font-size: 1.6em; }
+.sl-chain .sl-arrow { width: 15em; flex: none; padding: 0 .9em; margin-bottom: 2.4em; }
+.sl-chain.short .sl-arrow { width: 8em; padding: 0 1.2em; margin-bottom: 2.6em; }
+.sl-chain .sl-gap { width: 3em; flex: none; }
+.sl-chain.n5 .sl-gap { width: 1.4em; }
+.sl-chain.n4 .sl-arrow { width: 6em; padding: 0 .8em; margin-bottom: 2.9em; }
 .sl-arrow { text-align: center; }
 .sl-arrow span { display: block; font-size: 1.65em; font-weight: 600; color: #0f6b6a; white-space: nowrap; margin-bottom: .2em; }
 .sl .sl-arrow svg { height: auto; }
@@ -68,17 +83,20 @@
 /* Numbered lists: building and code */
 .sl-build ol li, .sl-code ol li { display: flex; align-items: center; gap: .7em; font-size: 2.15em; line-height: 1.25; }
 .sl-build i, .sl-code ol i { flex: none; display: grid; place-items: center; width: 1.75em; height: 1.75em; border-radius: 50%; background: #14b8b0; color: #fff; font-weight: 700; font-size: .85em; }
+.sl-build .long ol li { line-height: 1.3; align-items: flex-start; }
+.sl .sl-shot i.done { background: #9fb0b7; font-size: 1.3em; }
 .sl-build { display: grid; grid-template-columns: auto 1fr; gap: 4em; align-items: center; flex: 1; min-height: 0; }
-.sl-shot { position: relative; height: 40em; overflow: hidden; }
+.sl-shot { position: relative; }
+.sl-shot.cut { overflow: hidden; }
 .sl .sl-shot img { height: auto; }
 .sl .sl-shot i { position: absolute; font-size: 1.75em; background: #d6336c; border: .12em solid #fff; transform: translate(-50%, -50%); box-shadow: 0 .1em .3em #0004; }
 .sl-build ol { display: grid; gap: 2.1em; }
 .sl-build ol i { background: #d6336c; }
 .sl .sl-build .sl-foot { text-align: left; font-size: 1.9em; margin-top: 1.5em; padding: .6em .9em; background: #fff8e9; border: .1em solid #f1d39a; border-radius: .5em; }
 
-.sl-code { display: grid; grid-template-columns: 52em 1fr; gap: 3em; align-items: stretch; flex: 1; min-height: 0; }
+.sl-code { display: grid; gap: 3em; align-items: stretch; flex: 1; min-height: 0; }
 .sl-code pre { background: #10242a; color: #e6f4f3; border-radius: 1.4em; padding: 1.6em 1.8em; display: flex; flex-direction: column; justify-content: center; }
-.sl-code pre span { display: block; font: 2.2em/1.42 Consolas, monospace; white-space: pre; }
+.sl-code pre span { display: block; font: var(--code)/1.42 Consolas, monospace; white-space: pre; }
 .sl-code pre i { display: inline-grid; place-items: center; width: 1.7em; height: 1.7em; margin-right: .6em; border-radius: 50%; font: 700 .7em/1 "Segoe UI", sans-serif; vertical-align: middle; }
 .sl-code .noted i { background: #14b8b0; color: #fff; }
 .sl-code ol { display: flex; flex-direction: column; justify-content: center; gap: 2em; }
@@ -86,19 +104,24 @@
 /* Program steps */
 .sl-flow { flex: 1; display: flex; flex-direction: column; justify-content: center; min-height: 0; }
 .sl-flow-art { height: 15em; margin: 0 0 1.6em; }
+.sl .sl-flow-art img { height: 12.5em; margin-top: 1em; }
 .sl-flow-row { display: grid; align-items: center; }
 .sl-flow-row .sl-arrow { padding: 0 .35em; }
+.sl-flow.n3 { width: 74%; margin: 0 auto; }
+.sl-flow.n4 { width: 88%; margin: 0 auto; }
 .sl-step { border: .22em solid #0f6b6a; border-radius: 1.1em; text-align: center; height: 9em; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
 .sl-step b { font-size: 2.4em; line-height: 1.2; } .sl-step span { font-size: 1.75em; }
-.sl .sl-flow > svg { height: auto; margin-top: .6em; }
+.sl .sl-flow > svg { height: auto; margin-top: .6em; overflow: visible; }
 
 /* Challenge levels */
 .sl-levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.4em; flex: 1; align-items: center; }
-.sl-levels > div { border-radius: 1.4em; border-top: 1em solid var(--c); background: #f7f9fa; padding: 2.2em; height: 33em; display: flex; flex-direction: column; }
+.sl-levels > div { border-radius: 1.4em; border-top: 1em solid var(--c); background: #f7f9fa; padding: 2.2em; height: 37em; display: flex; flex-direction: column; }
 .sl-levels .l1 { --c: #22a06b; } .sl-levels .l2 { --c: #e8890c; } .sl-levels .l3 { --c: #e5484d; }
 .sl-levels b { font-size: 2.9em; color: var(--c); }
 .sl-levels p { font-size: 2.2em; margin-top: .3em; }
 .sl-levels > div > div { margin-top: auto; }
+.sl-levels > div > div > svg, .sl-levels .sl-pair { max-height: 15em; }
+.sl-levels .sl-pair svg, .sl-levels .sl-pair img { max-height: 15em; }
 .sl .sl-levels svg { height: auto; }
 .sl-levels span { display: block; margin-top: .4em; font-size: 1.5em; color: #0f6b6a; font-weight: 600; }
 
@@ -108,4 +131,11 @@
 .now-first { animation: sl-now 2s step-end infinite; }
 .now-second { animation: sl-now 2s step-end -1s infinite; }
 @keyframes sl-now { 0% { box-shadow: 0 0 0 .5em #ffb84d; } 50%, 100% { box-shadow: none; } }
-@media (prefers-reduced-motion: reduce) { .sl .blink, .now-first, .now-second { animation: none; } }
+/* The blocks of the loop take turns, 1.2 s each. */
+.turn-2 { animation: sl-turn-2 2.4s step-end calc(var(--turn) * 1.2s) infinite; }
+.turn-3 { animation: sl-turn-3 3.6s step-end calc(var(--turn) * 1.2s) infinite; }
+.turn-4 { animation: sl-turn-4 4.8s step-end calc(var(--turn) * 1.2s) infinite; }
+@keyframes sl-turn-2 { 0% { box-shadow: 0 0 0 .5em #ffb84d; } 50%, 100% { box-shadow: none; } }
+@keyframes sl-turn-3 { 0% { box-shadow: 0 0 0 .5em #ffb84d; } 33.3%, 100% { box-shadow: none; } }
+@keyframes sl-turn-4 { 0% { box-shadow: 0 0 0 .5em #ffb84d; } 25%, 100% { box-shadow: none; } }
+@media (prefers-reduced-motion: reduce) { .sl .blink, .now-first, .now-second, [class*=turn-] { animation: none; } }

@@ -1,14 +1,13 @@
-// Lesson content. One entry per class: the slides you explain with, and the steps a learner
-// (or the teacher, while recording) builds through.
+// Lesson content. One entry per class: the steps a learner (or the teacher, while recording)
+// builds through. The slides come from decks.js; to use your own, give a class
+// slides: [{ title, points: [...] }, { img: '/course/c02/slide-01.png' }, …].
 //
-// A slide is { title, points: [...] }, { img: '/course/c02/slide-01.png' }, or an illustrated one from decks.js
-// (put exported slide images in public/course/<class>/).
 // A step shows the circuit built so far: `parts` and `wires` it ADDS, and which `code` is shown.
 import { CIRCUITS } from './circuits.js';
-import { DECKS } from './decks.js';
+import { deckOf } from './decks.js';
 import { MORE } from './more-lessons.js';
 import { MORE_CIRCUITS } from './more-circuits.js';
-import { cards, pinList, tidy, wiringSteps } from './blocks.js';
+import { tidy, wiringSteps } from './blocks.js';
 
 const SETUP_ONLY = `int ledPin = 13;             // the LED is on pin 13
 
@@ -66,7 +65,6 @@ const MODULE_1 = {
     title: 'LED & Breadboard',
     circuit: () => CIRCUITS.c02(),
     serial: false,
-    slides: DECKS.c02,
     steps: [
       { title: 'Start with the board', text: 'You have an Arduino Uno and a breadboard. Nothing is connected yet.', code: EMPTY, start: true },
       { title: 'Add the LED', text: 'Drag an LED onto the breadboard. Put its long leg (anode) in hole f18 and its short leg in f17.', parts: ['led2'] },
@@ -84,14 +82,6 @@ const MODULE_1 = {
     number: 3,
     title: 'Traffic Light',
     circuit: () => CIRCUITS.c03(),
-    slides: [
-      { title: 'Traffic Light', points: ['Class 3', 'Three LEDs that take turns'] },
-      { title: 'What you need', points: ['Arduino Uno and breadboard', 'Green, yellow and red LEDs', '3 resistors, 220 Ω', '7 jumper wires'] },
-      { title: 'One pin for each light', points: ['Green → pin 10', 'Yellow → pin 9', 'Red → pin 8', 'All share one ground'] },
-      { title: 'The order', points: ['Green: go', 'Yellow: get ready to stop', 'Red: stop', 'Then start again'] },
-      { title: 'The code', points: ['loop() runs from top to bottom, again and again', 'delay() decides how long each light stays on'] },
-      { title: 'Your challenge', points: ['Turn red and yellow on together before green'] },
-    ],
     steps: [
       start('You have an Arduino Uno and a breadboard. You will build the lights one at a time.'),
       ...LIGHT_STEPS,
@@ -109,13 +99,6 @@ const MODULE_1 = {
     number: 4,
     title: 'LED Chaser',
     circuit: () => CIRCUITS.c04(),
-    slides: [
-      { title: 'LED Chaser', points: ['Class 4', 'A light that runs along a row'] },
-      { title: 'What you need', points: ['Arduino Uno and breadboard', '5 red LEDs', '5 resistors, 220 Ω', '11 jumper wires'] },
-      { title: 'A list of pins', points: ['An array holds many values under one name', 'ledPins[0] is the first one', 'Counting starts at 0'] },
-      { title: 'The for loop', points: ['Repeats lines for you', 'i goes 0, 1, 2, 3, 4', 'ledPins[i] picks a different LED each time'] },
-      { title: 'Your challenge', points: ['Make the light run back again'] },
-    ],
     steps: [
       start('You have an Arduino Uno and a breadboard. You will add five LEDs, one by one.'),
       chaserStep(1, 6, 6, 'g', ['led2', 'resistor3'], ['w1', 'w2']),
@@ -138,14 +121,6 @@ const MODULE_1 = {
     number: 5,
     title: 'Push Button',
     circuit: () => CIRCUITS.c05(),
-    slides: [
-      { title: 'Push Button', points: ['Class 5', 'Your first input'] },
-      { title: 'What you need', points: ['Arduino Uno and breadboard', 'Button module', '1 red LED and a 220 Ω resistor', '7 jumper wires'] },
-      { title: 'Input and output', points: ['The LED is an output: the Arduino controls it', 'The button is an input: the Arduino reads it', 'digitalRead() gives HIGH or LOW'] },
-      { title: 'The button module', points: ['+ goes to 5V', '– goes to GND', 'S is the signal: HIGH while pressed'] },
-      { title: 'One press, one change', points: ['Remember the last reading', 'Act only when it changes from LOW to HIGH', 'bool holds true or false'] },
-      { title: 'Your challenge', points: ['Make the LED blink 3 times on each press'] },
-    ],
     steps: [
       start('You have an Arduino Uno and a breadboard. First build the LED, then add the button.'),
       { title: 'LED and resistor', text: 'LED long leg in f18, short leg in f17. 220 Ω resistor from g11 to g17.', parts: ['led2', 'resistor3'] },
@@ -170,14 +145,6 @@ const MODULE_1 = {
     number: 6,
     title: 'Passive Buzzer',
     circuit: () => CIRCUITS.c06(),
-    slides: [
-      { title: 'Passive Buzzer', points: ['Class 6', 'Make the Arduino play a tune'] },
-      { title: 'What you need', points: ['Arduino Uno', 'Passive buzzer', '2 jumper wires'] },
-      { title: 'How sound is made', points: ['The pin switches on and off very fast', 'Faster means a higher note', 'The speed is the frequency, in Hz'] },
-      { title: 'tone()', points: ['tone(pin, frequency, time)', 'noTone(pin) stops it'] },
-      { title: 'A melody', points: ['One array for the notes', 'One array for how long each lasts'] },
-      { title: 'Your challenge', points: ['Play your own tune'] },
-    ],
     steps: [
       start('You have an Arduino Uno. This class needs no breadboard.'),
       { title: 'Add the buzzer', text: 'Drag a buzzer above the Arduino.', parts: ['buzzer1'] },
@@ -192,13 +159,6 @@ const MODULE_1 = {
     number: 7,
     title: 'Project: Pedestrian Crossing',
     circuit: () => CIRCUITS.c07(),
-    slides: [
-      { title: 'Pedestrian Crossing', points: ['Class 7: project', 'Use everything from Module 1'] },
-      { title: 'What it does', points: ['Cars have a green light', 'A person presses the button', 'Yellow, then red for the cars', 'The buzzer beeps: safe to cross'] },
-      { title: 'What you need', points: ['Arduino Uno and breadboard', '3 LEDs and 3 resistors', 'Button module', 'Passive buzzer', '13 jumper wires'] },
-      { title: 'Plan before you code', points: ['Which parts are inputs?', 'Which are outputs?', 'What happens, in what order?'] },
-      { title: 'Your challenge', points: ['Flash the yellow light before going back to green'] },
-    ],
     steps: [
       start('Build the traffic light from Class 3 again, then add the button and buzzer.'),
       ...LIGHT_STEPS,
@@ -217,27 +177,14 @@ const MODULE_1 = {
   },
 };
 
-const plain = (t) => t.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&gt;/g, '>').replace(/&lt;/g, '<');
-
-/** A lesson from more-lessons.js, with its steps and slides made from the same description. */
+/** A lesson from more-lessons.js, with its steps made from the same description. */
 function fromSpec(id, l) {
-  const pins = pinList(l);
   return {
     number: l.number,
     module: l.module,
     title: l.title,
     serial: !!l.serial,
     circuit: MORE_CIRCUITS[id],
-    slides: [
-      { title: plain(l.headline), points: [`Class ${l.number}`, l.lead] },
-      { title: 'Where have you seen it?', points: l.example.match(/[^.!?]+[.!?]+/g).map((s) => s.trim()) },
-      { title: 'What you will learn', points: l.goals },
-      { title: 'What you need', points: cards(l).map(([, name]) => name) },
-      ...(pins.length ? [{ title: 'Which pin for what', points: pins }] : []),
-      ...(l.know ? [{ title: 'Two things to know first', points: l.know.map(([, text]) => plain(text)) }] : []),
-      { title: 'How it works', points: l.how.map(plain) },
-      { title: 'Your challenge', points: l.challenge },
-    ],
     steps: [
       start(l.blocks.length ? `You have an Arduino Uno${l.blocks[0][0] === 'power' ? ' and a breadboard' : ''}. Nothing is connected yet.` : 'You have an Arduino Uno. This class needs no wires.'),
       ...wiringSteps(l),
@@ -255,6 +202,12 @@ export const LESSONS = Object.fromEntries(
     ...Object.entries(MORE).map(([id, l]) => [id, fromSpec(id, l)]),
   ].sort(([, a], [, b]) => a.number - b.number),
 );
+
+// Drawn up when a class is opened, not for all 31 at once.
+for (const [id, lesson] of Object.entries(LESSONS)) {
+  let deck = lesson.slides;
+  Object.defineProperty(lesson, 'slides', { get: () => (deck ??= deckOf(id, lesson, lesson.circuit)) });
+}
 
 /** The circuit and code as they should look after step `index`. */
 export function stepState(lesson, index) {

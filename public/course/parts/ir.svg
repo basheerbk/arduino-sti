@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="57.599999999999994" height="86.39999999999999" viewBox="0 0 57.599999999999994 86.39999999999999" xmlns="http://www.w3.org/2000/svg"><style>
+svg { display: block; overflow: visible; }
+        text { font-family: Arial, sans-serif; user-select: none; }
+        svg { cursor: pointer; }
+</style>
+      
+      <rect x="1" y="12" width="55.599999999999994" height="64.39999999999999" rx="3" fill="#1d4f91"/>
+      <rect x="13.799999999999997" y="0" width="9" height="16" rx="4.5" fill="#cfe8ff" stroke="#9bb"/>
+      <rect x="34.8" y="0" width="9" height="16" rx="4.5" fill="#222" stroke="#000"/>
+      <rect x="21.799999999999997" y="24" width="14" height="14" rx="1" fill="#2c6fd1" stroke="#174a91"/>
+      <circle cx="28.799999999999997" cy="31" r="4.5" fill="#f4f4f4"/><line x1="25.799999999999997" y1="31" x2="31.799999999999997" y2="31" stroke="#888" stroke-width="1"/>
+      <rect x="11.5" y="44.5" width="5" height="3" rx="0.5" fill="#ddd"/><rect x="41.099999999999994" y="44.5" width="5" height="3" rx="0.5" fill="#ddd"/>
+      <text x="14" y="53" font-size="3.6" fill="#fff" text-anchor="middle">PWR</text>
+      <text x="43.599999999999994" y="53" font-size="3.6" fill="#fff" text-anchor="middle">OBS</text>
+      <text x="28.799999999999997" y="62" font-size="4.5" fill="#fff" text-anchor="middle">IR SENSOR</text>
+      <rect x="15.6" y="74.39999999999999" width="7.2" height="5" fill="#222"/>
+          <rect x="18.2" y="78.39999999999999" width="2" height="8" fill="#d4af37"/>
+          <text x="19.2" y="72.39999999999999" font-size="4.2" fill="#fff" text-anchor="middle">VCC</text><rect x="25.199999999999996" y="74.39999999999999" width="7.2" height="5" fill="#222"/>
+          <rect x="27.799999999999997" y="78.39999999999999" width="2" height="8" fill="#d4af37"/>
+          <text x="28.799999999999997" y="72.39999999999999" font-size="4.2" fill="#fff" text-anchor="middle">GND</text><rect x="34.8" y="74.39999999999999" width="7.2" height="5" fill="#222"/>
+          <rect x="37.4" y="78.39999999999999" width="2" height="8" fill="#d4af37"/>
+          <text x="38.4" y="72.39999999999999" font-size="4.2" fill="#fff" text-anchor="middle">OUT</text></svg>

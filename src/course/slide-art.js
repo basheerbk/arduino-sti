@@ -1,21 +1,22 @@
 // Drawings for the slides, as SVG text. Anything marked class="blink" goes on and off once
 // every two seconds, like the LED in class 2 (see slides.css).
-const INK = '#1d2b33';
-const TEAL = '#0f6b6a';
-const svg = (w, h, inner) => `<svg viewBox="0 0 ${w} ${h}" aria-hidden="true">${inner}</svg>`;
-const text = (x, y, t, { size = 20, fill = INK, anchor = 'middle', weight = 600 } = {}) =>
-  `<text x="${x}" y="${y}" font-size="${size}" fill="${fill}" text-anchor="${anchor}" font-weight="${weight}">${t}</text>`;
-const glow = (x, y, r, colour) =>
-  `<g class="blink"><circle cx="${x}" cy="${y}" r="${r * 2.6}" fill="${colour}" opacity=".16"/><circle cx="${x}" cy="${y}" r="${r * 1.7}" fill="${colour}" opacity=".28"/><circle cx="${x}" cy="${y}" r="${r}" fill="${colour}"/></g>`;
+import { svg, text, glow, INK, TEAL } from './svg-kit.js';
 
-/** A red LED, 120 × 220, its legs at x = 44 (short) and x = 76 (long), ending at y = `legs`. */
-const led = ({ lit = false, burnt = false, legs = [176, 214] } = {}) => `
+// Off, on, rim.
+const LEDS = { red: ['#c9343a', '#ff6a5f', '#9f262c'], green: ['#2c8f5d', '#3ddc84', '#1f6b45'], yellow: ['#d9a514', '#ffd84a', '#a87d08'], white: ['#e9eef0', '#fff6cf', '#b9c4c9'] };
+
+/**
+ * An LED, 120 × 220, its legs at x = 44 (short) and x = 76 (long), ending at y = `legs`.
+ * `lit` blinks, `on` stays on.
+ */
+export const led = ({ colour = 'red', lit = false, on = false, burnt = false, legs = [176, 214] } = {}) => `
   ${lit ? '<g class="blink"><circle cx="60" cy="62" r="92" fill="#ff5a4f" opacity=".13"/><circle cx="60" cy="62" r="66" fill="#ff5a4f" opacity=".22"/></g>' : ''}
+  ${on ? `<circle cx="60" cy="62" r="92" fill="${LEDS[colour][1]}" opacity=".18"/><circle cx="60" cy="62" r="66" fill="${LEDS[colour][1]}" opacity=".32"/>` : ''}
   <path d="M44 112 V${legs[0]} M76 112 V${legs[1]}" stroke="#98a3aa" stroke-width="7" stroke-linecap="round"/>
-  <path d="M22 104 V52 a38 38 0 0 1 76 0 V104 Z" fill="${burnt ? '#4b4f53' : '#c9343a'}"/>
+  <path d="M22 104 V52 a38 38 0 0 1 76 0 V104 Z" fill="${burnt ? '#4b4f53' : LEDS[colour][on ? 1 : 0]}"/>
   ${lit ? '<path class="blink" d="M22 104 V52 a38 38 0 0 1 76 0 V104 Z" fill="#ff6a5f"/>' : ''}
   <path d="M34 96 V54 a26 26 0 0 1 14 -24" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity=".45"/>
-  <rect x="14" y="100" width="92" height="15" rx="4" fill="${burnt ? '#33373a' : '#9f262c'}"/>
+  <rect x="14" y="100" width="92" height="15" rx="4" fill="${burnt ? '#33373a' : LEDS[colour][2]}"/>
   ${burnt ? '<path d="M46 6 q-12 -14 2 -26 q12 -12 0 -24 M74 4 q-12 -12 2 -24 q12 -12 2 -22" fill="none" stroke="#8d969b" stroke-width="6" stroke-linecap="round" opacity=".7"/><path d="M50 44 L64 58 L52 70 L68 88" fill="none" stroke="#111" stroke-width="4"/>' : ''}`;
 
 const resistor = (x, y) => `<g transform="translate(${x} ${y})"><path d="M-20 0 H180" stroke="#98a3aa" stroke-width="7"/><rect x="22" y="-24" width="116" height="48" rx="20" fill="#dcbf98"/>
@@ -54,6 +55,7 @@ export const ART = {
   breadboardPart: () => svg(160, 120, `<rect x="4" y="4" width="152" height="112" rx="10" fill="#f1efe8" stroke="#c9c5b8" stroke-width="2.5"/><path d="M14 17 H146" stroke="#d63a3a" stroke-width="2"/><path d="M14 103 H146" stroke="#2b62c9" stroke-width="2"/><rect x="5" y="56" width="150" height="8" fill="#dedbd0"/>
     ${[...Array(9).keys()].flatMap((c) => [28, 38, 48, 72, 82, 92].map((y) => `<rect x="${21 + c * 14}" y="${y - 3}" width="6" height="6" rx="1" fill="#33404a"/>`)).join('')}`),
   wires: () => svg(160, 120, ['#f08c00', '#22303a', '#22303a'].map((c, i) => `<g transform="translate(0 ${i * 32})"><path d="M26 30 C62 2 98 54 134 26" fill="none" stroke="${c}" stroke-width="7"/><path d="M8 34 L26 30 M134 26 L152 22" stroke="#98a3aa" stroke-width="4" stroke-linecap="round"/></g>`).join('')),
+  twoWires: () => svg(160, 90, ['#f08c00', '#22303a'].map((c, i) => `<g transform="translate(0 ${i * 32})"><path d="M26 30 C62 2 98 54 134 26" fill="none" stroke="${c}" stroke-width="7"/><path d="M8 34 L26 30 M134 26 L152 22" stroke="#98a3aa" stroke-width="4" stroke-linecap="round"/></g>`).join('')),
   laptop: () => svg(240, 170, `<rect x="36" y="8" width="168" height="114" rx="10" fill="#22303a"/><rect x="46" y="18" width="148" height="94" rx="4" fill="#10242a"/>
     ${[['#14b8b0', 58, 40], ['#e6f4f3', 70, 74], ['#ffb84d', 70, 92], ['#e6f4f3', 70, 60], ['#14b8b0', 58, 22]].map(([c, x, w], i) => `<rect x="${x}" y="${30 + i * 15}" width="${w}" height="6" rx="3" fill="${c}"/>`).join('')}
     <path d="M14 128 H226 L238 150 q2 8 -6 8 H8 q-8 0 -6 -8 Z" fill="#c3ced2"/><rect x="94" y="132" width="52" height="8" rx="3" fill="#9fb0b7"/>`),

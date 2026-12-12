@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="144" height="57.599999999999994" viewBox="0 0 144 57.599999999999994" xmlns="http://www.w3.org/2000/svg"><style>
+svg { display: block; overflow: visible; }
+        text { font-family: Arial, sans-serif; user-select: none; }
+</style>
+      <path d="M 0 19.2 C 14.399999999999999 19.2, 14.399999999999999 24.96, 28.799999999999997 24.96" stroke="#e53935" stroke-width="2.2" fill="none"/>
+      <path d="M 0 38.4 C 14.399999999999999 38.4, 14.399999999999999 32.64, 28.799999999999997 32.64" stroke="#222" stroke-width="2.2" fill="none"/>
+      <circle cx="0" cy="19.2" r="1.6" fill="#d4af37"/><circle cx="0" cy="38.4" r="1.6" fill="#d4af37"/>
+      <rect x="28.799999999999997" y="15.36" width="15.36" height="26.88" rx="1.5" fill="#333"/>
+      <rect x="42.24" y="2" width="99.75999999999999" height="53.599999999999994" rx="4" fill="#263238"/>
+      <rect x="42.24" y="2" width="35.61599999999999" height="53.599999999999994" rx="4" fill="#ffb300"/>
+      <text x="111.36" y="34.8" font-size="17" font-weight="bold" fill="#ffb300" text-anchor="middle">9V</text>
+      <text x="51.24" y="21.2" font-size="6" fill="#263238">+</text>
+      <text x="51.24" y="42.24" font-size="6" fill="#263238">–</text></svg>

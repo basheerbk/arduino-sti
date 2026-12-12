@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="48" height="124.8" viewBox="0 0 48 124.8" xmlns="http://www.w3.org/2000/svg"><style>
+svg { display: block; overflow: visible; }
+        text { font-family: Arial, sans-serif; user-select: none; }
+</style>
+      <rect x="1" y="12" width="46" height="111.8" rx="3" fill="#c62828"/>
+      <rect x="21.5" y="20.5" width="5" height="3" rx="0.5" fill="#ddd"/>
+      <text x="24" y="32" font-size="4.2" fill="#fff" text-anchor="middle">WATER</text>
+      <rect x="6" y="46" width="2" height="74.8" fill="#e9c46a"/><rect x="9.777777777777779" y="40" width="2" height="74.8" fill="#e9c46a"/><rect x="13.555555555555555" y="46" width="2" height="74.8" fill="#e9c46a"/><rect x="17.333333333333332" y="40" width="2" height="74.8" fill="#e9c46a"/><rect x="21.11111111111111" y="46" width="2" height="74.8" fill="#e9c46a"/><rect x="24.88888888888889" y="40" width="2" height="74.8" fill="#e9c46a"/><rect x="28.666666666666664" y="46" width="2" height="74.8" fill="#e9c46a"/><rect x="32.44444444444444" y="40" width="2" height="74.8" fill="#e9c46a"/><rect x="36.22222222222222" y="46" width="2" height="74.8" fill="#e9c46a"/><rect x="40" y="40" width="2" height="74.8" fill="#e9c46a"/>
+      <rect x="1" y="107.64" width="46" height="16.16" fill="#2196f3" opacity="0.45"/>
+      <text x="24" y="132.8" font-size="5" fill="#9ad" text-anchor="middle">20% level</text>
+      <rect x="10.799999999999999" y="7" width="7.2" height="5" fill="#222"/>
+          <rect x="13.399999999999999" y="0" width="2" height="8" fill="#d4af37"/>
+          <text x="14.399999999999999" y="17.5" font-size="4.2" fill="#fff" text-anchor="middle">S</text><rect x="20.4" y="7" width="7.2" height="5" fill="#222"/>
+          <rect x="23" y="0" width="2" height="8" fill="#d4af37"/>
+          <text x="24" y="17.5" font-size="4.2" fill="#fff" text-anchor="middle">+</text><rect x="30" y="7" width="7.2" height="5" fill="#222"/>
+          <rect x="32.6" y="0" width="2" height="8" fill="#d4af37"/>
+          <text x="33.6" y="17.5" font-size="4.2" fill="#fff" text-anchor="middle">–</text></svg>

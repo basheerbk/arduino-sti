@@ -1465,7 +1465,7 @@ void setup() {
 
 void loop() {
   for (int angle = 15; angle <= 165; angle += 5) {
-    scan(angle); // left to right
+    scan(angle); // one way
   }
   for (int angle = 165; angle >= 15; angle -= 5) {
     scan(angle); // and back

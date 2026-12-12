@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="57.599999999999994" height="67.2" viewBox="0 0 57.599999999999994 67.2" xmlns="http://www.w3.org/2000/svg"><style>
+svg { display: block; overflow: visible; }
+        text { font-family: Arial, sans-serif; user-select: none; }
+        .cap { cursor: pointer; }
+</style>
+      <rect x="1" y="1" width="55.599999999999994" height="57.2" rx="3" fill="#1d4f91"/>
+      <circle cx="6" cy="6" r="2" fill="#0d2f5c"/><circle cx="51.599999999999994" cy="6" r="2" fill="#0d2f5c"/>
+      <rect x="19.799999999999997" y="11" width="18" height="18" rx="1.5" fill="#333"/>
+      <g class="cap">
+        <circle cx="28.799999999999997" cy="20" r="7" fill="#e0262f" stroke="#7a0e13" stroke-width="0.8"/>
+      </g>
+      <rect x="42.3" y="34.5" width="5" height="3" rx="0.5" fill="#ddd"/>
+      <text x="14.799999999999997" y="38" font-size="4.5" fill="#fff">BUTTON</text>
+      <rect x="15.6" y="55.2" width="7.2" height="5" fill="#222"/>
+          <rect x="18.2" y="59.2" width="2" height="8" fill="#d4af37"/>
+          <text x="19.2" y="53.2" font-size="4.2" fill="#fff" text-anchor="middle">S</text><rect x="25.199999999999996" y="55.2" width="7.2" height="5" fill="#222"/>
+          <rect x="27.799999999999997" y="59.2" width="2" height="8" fill="#d4af37"/>
+          <text x="28.799999999999997" y="53.2" font-size="4.2" fill="#fff" text-anchor="middle">+</text><rect x="34.8" y="55.2" width="7.2" height="5" fill="#222"/>
+          <rect x="37.4" y="59.2" width="2" height="8" fill="#d4af37"/>
+          <text x="38.4" y="53.2" font-size="4.2" fill="#fff" text-anchor="middle">–</text></svg>

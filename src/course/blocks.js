@@ -13,7 +13,6 @@ const pinName = (p) => (/^\d+$/.test(String(p)) ? `pin ${p}` : p);
 /** A module whose legs plug into row f: legs = [[leg, what it is, where it goes]] from left to right. */
 const plugged = ({ type, first, name, card, legs, colours = {} }) => ({
   card: () => [type, card ?? name],
-  pins: (o) => legs.filter((l) => l[2] === 'pin').map(([leg], i) => `${name}${legs.filter((l) => l[2] === 'pin').length > 1 ? ` ${leg}` : ''} → ${pinName([o.pin].flat()[i])}`),
   build(b, o) {
     b.plug(type, type, first, `f${o.col}`);
     let n = 0;
@@ -45,7 +44,6 @@ const plugged = ({ type, first, name, card, legs, colours = {} }) => ({
 const beside = ({ type, name, card, at, rail, where, legs }) => ({
   card: () => [type, card ?? name],
   target: (o, to) => (to === 'pin' ? o.pin : to === '+' ? `bb:bp${rail}` : to === '-' ? `bb:bn${rail}` : to),
-  pins: (o) => legs.filter((l) => !['+', '-'].includes(l[2])).map(([, label, to]) => `${name} ${label} → ${pinName(to === 'pin' ? o.pin : to)}`),
   build(b, o) {
     b.place(type, type, ...(o.at ?? at));
     for (const [leg, , to, colour] of legs) {
@@ -69,7 +67,6 @@ const beside = ({ type, name, card, at, rail, where, legs }) => ({
 export const BLOCKS = {
   power: {
     card: () => null,
-    pins: () => [],
     build(b) {
       b.wire('5v', 'uno:5V', 'bb:bp1', RED);
       b.wire('gnd', 'uno:GND.1', 'bb:bn2', BLACK);
@@ -80,7 +77,6 @@ export const BLOCKS = {
 
   led: {
     card: (o) => [[`led:${o.color ?? 'red'}`, 'LED'], ['resistor:220', '220 Ω resistor']],
-    pins: (o) => [`LED → pin ${o.pin}`],
     build(b, o) {
       b.plug('led', 'led', 'A', 'f18', { color: o.color ?? 'red' });
       b.plug('resistor', 'resistor', '1', 'g11', { value: '220' });
@@ -118,7 +114,6 @@ export const BLOCKS = {
 
   stepper: {
     card: () => ['stepper', 'Stepper + driver'],
-    pins: () => ['Stepper IN1–IN4 → pins 8, 9, 10, 11'],
     build(b) {
       b.place('stepper', 'stepper', 68, 7);
       b.wire('stepper-VCC', 'stepper:VCC', 'bb:bp28', RED);
@@ -137,7 +132,6 @@ export const BLOCKS = {
 
   battery: {
     card: () => ['battery', '9V battery'],
-    pins: () => ['9V battery + → Vin'],
     build(b) {
       b.place('battery', 'battery', 68, 53);
       b.wire('battery-gnd', 'battery:-', 'uno:GND.3', BLACK);
@@ -164,7 +158,6 @@ export const usesBoard = (spec) => spec.blocks.some(([name]) => name === 'power'
 /** Adds every block of a lesson to the builder. */
 export const buildAll = (b, spec) => each(spec).forEach(([block, o]) => block.build(b, o));
 export const wiringSteps = (spec) => each(spec).flatMap(([block, o]) => block.steps(o)).map((s) => ({ ...s, text: plain(s.text) }));
-export const pinList = (spec) => each(spec).flatMap(([block, o]) => block.pins(o));
 export const handSteps = (spec) => each(spec).map(([block, o]) => block.text(o).join(' '));
 
 /** [picture, name] of everything the learner needs. */
