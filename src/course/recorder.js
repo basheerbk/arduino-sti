@@ -17,6 +17,7 @@ const stopTracks = (stream) => stream?.getTracks().forEach((t) => t.stop());
 /**
  * @param fileName   name for the saved video, without extension
  * @param onCamera   called with true/false when the webcam bubble appears or goes
+ * @param onRecording called with (recording, paused); the controls must be out of sight while it is (true, false)
  * @returns { buttons, toggleCamera(), toggleRecord(), togglePause() }
  */
 export function createRecorder({ fileName, onCamera, onRecording }) {
@@ -172,8 +173,10 @@ export function createRecorder({ fileName, onCamera, onRecording }) {
     voice.connect(out);
     if (screen.getAudioTracks().length) audio.createMediaStreamSource(new MediaStream(screen.getAudioTracks())).connect(out);
 
+    onRecording?.(true, false); // the controls go now, so they aren't in the first second
     await countdown();
     if (screen.getVideoTracks()[0].readyState !== 'live') {
+      onRecording?.(false, false);
       stopTracks(mic);
       audio.close();
       return;
@@ -217,15 +220,22 @@ export function createRecorder({ fileName, onCamera, onRecording }) {
     update();
   }
 
-  function togglePause() {
-    if (!rec) return;
+  async function togglePause() {
+    if (!rec || rec.resuming) return;
     if (rec.recorder.state === 'recording') {
       rec.recorder.pause();
       rec.pausedAt = Date.now();
     } else {
-      rec.recorder.resume();
-      rec.pausedFor += Date.now() - rec.pausedAt;
-      rec.pausedAt = 0;
+      // Hide the controls first, and give the screen a moment to show it.
+      const r = rec;
+      r.resuming = true;
+      onRecording?.(true, false);
+      await new Promise((done) => setTimeout(done, 250));
+      r.resuming = false;
+      if (rec !== r) return; // stopped meanwhile
+      r.recorder.resume();
+      r.pausedFor += Date.now() - r.pausedAt;
+      r.pausedAt = 0;
     }
     update();
   }
@@ -243,11 +253,12 @@ export function createRecorder({ fileName, onCamera, onRecording }) {
 
   /** 3, 2, 1 on screen before the recording begins, so it isn't part of the video. */
   async function countdown() {
-    const box = h('div', 'rec-countdown');
+    const number = h('b');
+    const box = h('div', 'rec-countdown', number, h('p', null, 'The controls stay hidden while you record.'), h('p', null, 'K  pause and show them   ·   V  stop   ·   →  next   ·   1 2 3  slides, circuit, code'));
     document.body.append(box);
     for (const n of [3, 2, 1]) {
-      box.textContent = n;
-      await new Promise((r) => setTimeout(r, 700));
+      number.textContent = n;
+      await new Promise((r) => setTimeout(r, 1000));
     }
     box.remove();
     await new Promise((r) => setTimeout(r, 150));
@@ -297,7 +308,7 @@ export function createRecorder({ fileName, onCamera, onRecording }) {
     pauseButton.textContent = paused ? 'Resume (K)' : 'Pause (K)';
     pauseButton.hidden = level.hidden = !rec;
     if (rec) document.title = `${paused ? '❚❚' : '●'} ${time} ${rec.title}`;
-    onRecording?.(!!rec);
+    if (!rec?.resuming) onRecording?.(!!rec, paused);
   }
   update();
 

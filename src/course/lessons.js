@@ -1,10 +1,11 @@
 // Lesson content. One entry per class: the slides you explain with, and the steps a learner
 // (or the teacher, while recording) builds through.
 //
-// A slide is either { title, points: [...] } or { img: '/course/c02/slide-01.png' }
+// A slide is { title, points: [...] }, { img: '/course/c02/slide-01.png' }, or an illustrated one from decks.js
 // (put exported slide images in public/course/<class>/).
 // A step shows the circuit built so far: `parts` and `wires` it ADDS, and which `code` is shown.
 import { CIRCUITS } from './circuits.js';
+import { DECKS } from './decks.js';
 import { MORE } from './more-lessons.js';
 import { MORE_CIRCUITS } from './more-circuits.js';
 import { cards, pinList, tidy, wiringSteps } from './blocks.js';
@@ -65,17 +66,7 @@ const MODULE_1 = {
     title: 'LED & Breadboard',
     circuit: () => CIRCUITS.c02(),
     serial: false,
-    // Sample slides: replace with your deck.
-    slides: [
-      { title: 'LED on a breadboard', points: ['Class 2', 'Build your first circuit outside the board'] },
-      { title: 'What you need', points: ['Arduino Uno', 'Breadboard', '1 red LED', '1 resistor, 330 Ω', '3 jumper wires'] },
-      { title: 'The breadboard', points: ['The 5 holes in a column are connected', 'The middle gap separates the two halves', 'The long rails carry power and ground'] },
-      { title: 'The LED', points: ['It works in one direction only', 'Long leg (anode) goes towards the pin', 'Short leg (cathode) goes towards ground'] },
-      { title: 'Why a resistor?', points: ['It limits the current', 'Without it the LED can burn out'] },
-      { title: 'The circuit', points: ['Pin 13 → LED → 330 Ω → GND'] },
-      { title: 'The code', points: ['pinMode makes pin 13 an output', 'digitalWrite turns it on and off', 'delay waits, in milliseconds'] },
-      { title: 'Your challenge', points: ['Make the LED blink 5 times faster'] },
-    ],
+    slides: DECKS.c02,
     steps: [
       { title: 'Start with the board', text: 'You have an Arduino Uno and a breadboard. Nothing is connected yet.', code: EMPTY, start: true },
       { title: 'Add the LED', text: 'Drag an LED onto the breadboard. Put its long leg (anode) in hole f18 and its short leg in f17.', parts: ['led2'] },

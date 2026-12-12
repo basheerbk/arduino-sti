@@ -5,6 +5,7 @@ import { LESSONS, stepState } from './lessons.js';
 import { h, toast, modal } from '../ui/dialogs.js';
 import { createRecorder } from './recorder.js';
 import { buildGuides, codeChange } from './guide.js';
+import { slideView } from './slides.js';
 import './lesson.css';
 
 const query = new URLSearchParams(location.search);
@@ -80,19 +81,6 @@ export function chooseMode({ onPractice } = {}) {
     ),
     { className: 'small', onClose: () => !teach && onPractice?.() },
   );
-}
-
-function slideView(slide) {
-  const box = h('div', 'slide');
-  if (slide.img) {
-    const img = h('img');
-    img.src = slide.img;
-    img.alt = '';
-    box.append(img);
-  } else {
-    box.append(h('div', 'slide-text', h('h2', null, slide.title), h('ul', null, ...(slide.points ?? []).map((p) => h('li', null, p)))));
-  }
-  return box;
 }
 
 /**
@@ -369,6 +357,8 @@ export async function startLesson(app) {
   };
 
   let recorder = null;
+  let onAir = false; // recording, and not paused
+  let wake = null; // shows the bar for a moment
   if (teaching) {
     recorder = createRecorder({
       fileName: `class${String(lesson.number).padStart(2, '0')}-${lessonId}`,
@@ -377,7 +367,15 @@ export async function startLesson(app) {
         document.body.classList.toggle('show-camera', on);
         frame();
       },
-      onRecording: (on) => document.body.classList.toggle('recording', on),
+      // The controls are only on screen when nothing is being recorded.
+      onRecording: (on, paused) => {
+        document.body.classList.toggle('recording', on);
+        const hidden = on && !paused;
+        if (document.body.classList.toggle('on-air', hidden) !== onAir) {
+          onAir = hidden;
+          if (!hidden) wake?.();
+        }
+      },
     });
     if (lesson.serial) document.body.classList.add('show-serial');
 
@@ -402,14 +400,15 @@ export async function startLesson(app) {
       app.code.spotlight([...lit].sort((a, b) => a - b));
     };
 
-    // The controls and cursor effects: the bar hides when the mouse rests, so it stays out of the video.
+    // The controls and cursor effects: the bar hides when the mouse rests.
     const halo = h('div', 'cursor-halo');
     document.body.append(halo);
     let idle = 0;
-    const wake = () => {
+    wake = () => {
       bar.classList.add('show');
       clearTimeout(idle);
       idle = setTimeout(() => {
+        if (document.body.classList.contains('recording') && !onAir) return; // paused: stay, to carry on or stop
         bar.classList.remove('show');
         more.classList.remove('open');
       }, 1800);
