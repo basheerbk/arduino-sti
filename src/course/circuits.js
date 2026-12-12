@@ -22,12 +22,12 @@ function railPower(b, bb) {
   b.wire('uno:5V', `${bb}:bp1`, RED, (A, B) => [[A.x, q(54.5)], [q(28.5), q(54.5)], [q(28.5), B.y]]);
 }
 
-/** Class 2 circuit: pin 8 → LED (f18) → 220 Ω (g11–g17) → GND rail. */
-function singleLed(b, bb) {
+/** Single LED (classes 2 and 5): pin → LED (f18) → resistor (g11–g17) → GND rail. */
+function singleLed(b, bb, pin = 8, ohms = '220') {
   const led = b.onBoard('led', 'A', bb, 'f18', { color: 'red' });
-  b.onBoard('resistor', '1', bb, 'g11', { value: '220' });
+  b.onBoard('resistor', '1', bb, 'g11', { value: ohms });
   b.wire(`${bb}:j11`, `${bb}:bn11`, BLACK);
-  b.wire('uno:8', `${bb}:j18`, ORANGE, mid);
+  b.wire(`uno:${pin}`, `${bb}:j18`, ORANGE, mid);
   b.wire('uno:GND.1', `${bb}:bn13`, BLACK, mid);
   return led;
 }
@@ -61,14 +61,14 @@ export const CIRCUITS = {
   c02() {
     const b = new Builder();
     const bb = breadboard(b);
-    const led = singleLed(b, bb);
-    const code = `// Blink an LED on the breadboard: pin 8 → LED → 220 Ω → GND
+    const led = singleLed(b, bb, 13, '330');
+    const code = `// Blink an LED on the breadboard: pin 13 → LED → 330 Ω → GND
 
 ${aligned([
-  ['int ledPin = 8;', 'the LED is on pin 8'],
+  ['int ledPin = 13;', 'the LED is on pin 13'],
   [''],
   ['void setup() {'],
-  ['  pinMode(ledPin, OUTPUT);', 'pin 8 is an output'],
+  ['  pinMode(ledPin, OUTPUT);', 'pin 13 is an output'],
   ['}'],
   [''],
   ['void loop() {'],

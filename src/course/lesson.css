@@ -1,5 +1,7 @@
 /* ================================================================ Lesson list */
 .lesson-list { display: grid; gap: 10px; }
+.lesson-module { margin: 10px 0 0; font-size: 14px; color: var(--muted); }
+.lesson-module:first-child { margin-top: 0; }
 .mode-pick { display: grid; gap: 14px; text-align: center; }
 .mode-pick h2 { margin: 0; }
 .mode-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }

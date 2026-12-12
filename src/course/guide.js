@@ -39,7 +39,12 @@ export function buildGuides(editor, lesson) {
       const led = editor.part(id)?.type === 'led';
       const pins = plugged.filter(([pinKey]) => pinKey.startsWith(`${id}:`)).map(([pinKey, holeKey]) => ({ pin: ref(pinKey).pin, hole: ref(holeKey) }));
       const found = pins.map((p) => spot(p.hole, led ? (p.pin === 'A' ? ' (long leg)' : ' (short leg)') : ''));
-      spots.push(...sides(editor, found));
+      if (found.length > 2) {
+        // A module's pins sit side by side: name the two ends only, or the labels pile up.
+        const ends = sides(editor, [found[0], found.at(-1)]);
+        for (const middle of found.slice(1, -1)) middle.label = '';
+        spots.push(ends[0], ...found.slice(1, -1), ends[1]);
+      } else spots.push(...sides(editor, found));
       if (found.length === 2) paths.push([pins[0].hole, pins[1].hole]);
     }
     for (const id of step.wires ?? []) {

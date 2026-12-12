@@ -25,18 +25,28 @@ export function openLesson(id, teach = false) {
   location.href = `${location.pathname}?class=${id}${teach ? '&teach' : ''}`;
 }
 
-/** Cards for picking a class. */
+const MODULE_NAMES = {
+  Introduction: 'Introduction',
+  'Module 1': 'Module 1: Outputs and buttons',
+  'Module 2': 'Module 2: Sensors and display',
+  'Module 3': 'Module 3: Distance and motion',
+  'Module 4': 'Module 4: Real-world monitoring',
+  'Bonus project': 'Bonus projects',
+};
+
+/** Cards for picking a class, under the name of their module. */
 function lessonList(teach) {
   const progress = teach ? {} : readProgress();
   return h(
     'div',
     'lesson-list',
-    ...Object.entries(LESSONS).map(([id, l]) => {
+    ...Object.entries(LESSONS).flatMap(([id, l], i, all) => {
       const p = progress[id];
       const state = p?.done ? 'Completed' : p ? `Step ${p.step + 1} of ${l.steps.length}` : `${l.steps.length} steps`;
       const card = h('button', 'lesson-card', h('span', 'num', `Class ${l.number}`), h('b', null, l.title), h('span', 'muted', state));
       card.onclick = () => openLesson(id, teach);
-      return card;
+      const first = l.module !== all[i - 1]?.[1].module;
+      return first ? [h('h4', 'lesson-module', MODULE_NAMES[l.module]), card] : [card];
     }),
   );
 }

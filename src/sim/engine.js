@@ -151,7 +151,8 @@ export class Engine {
     }
     if (this.partElements?.length !== list.length) {
       this.acc = new Float64Array(list.length);
-      this.edges = new Uint32Array(list.length);
+      this.waves = []; // per load: last switch-on, and the waves seen in this frame
+      this.steady = [];
     }
     this.partElements = list;
   }
@@ -211,9 +212,9 @@ export class Engine {
     const prev = this.sol;
     this.sol = sol;
     if (prev) {
-      // count on/off edges of loads (buzzer) to measure tone frequency
+      // the time from one switch-on of a load (buzzer) to the next gives the tone frequency
       this.partElements.forEach((e, i) => {
-        if (e.kind === 'load' && !!prev.results[i]?.on !== !!sol.results[i]?.on) this.edges[i]++;
+        if (e.kind === 'load' && !prev.results[i]?.on && sol.results[i]?.on) this.onRise(i);
       });
     }
     for (const [pin] of this.board.pins) {
@@ -222,6 +223,16 @@ export class Engine {
         this.mcu.setInput(pin, sol.volts(this.pinNets[pin]) > this.board.volts / 2);
       }
       this.mcu.analog[pin] = Math.max(0, Math.min(this.board.volts, sol.volts(this.pinNets[pin])));
+    }
+  }
+
+  onRise(i) {
+    const w = (this.waves[i] ??= { last: -Infinity, count: 0, sum: 0 });
+    const period = this.mcu.time - w.last;
+    w.last = this.mcu.time;
+    if (period < CLOCK_HZ / 30) { // slower than 30 Hz is clicks, not a tone
+      w.count++;
+      w.sum += period;
     }
   }
 
@@ -264,22 +275,13 @@ export class Engine {
         el.value = b > 0.02;
         el.brightness = b;
       } else if (e.kind === 'load') {
-        // Average the edge count over ~5 frames so the pitch is steady.
-        this.toneEdges ??= new Float64Array(this.edges.length);
-        this.toneSpan ??= new Float64Array(this.edges.length);
-        if (this.toneEdges.length !== this.edges.length) {
-          this.toneEdges = new Float64Array(this.edges.length);
-          this.toneSpan = new Float64Array(this.edges.length);
-        }
         const onFrac = this.acc[i] / span;
-        if (this.edges[i] === 0) {
-          this.toneEdges[i] = 0;
-          this.toneSpan[i] = 0;
-        }
-        this.toneEdges[i] = this.toneEdges[i] * 0.8 + this.edges[i];
-        this.toneSpan[i] = this.toneSpan[i] * 0.8 + seconds;
-        const freq = this.toneSpan[i] > 0 ? this.toneEdges[i] / 2 / this.toneSpan[i] : 0;
-        const f = freq > 30 ? freq : onFrac > 0.9 ? 2300 : 0; // steady on = active buzzer beep
+        const w = this.waves[i];
+        const freq = w?.count ? (w.count / w.sum) * CLOCK_HZ : 0;
+        if (w) w.count = w.sum = 0;
+        // Steady on = active buzzer beep. Wait a little: a short frame can see one half of a tone() wave.
+        this.steady[i] = !freq && onFrac > 0.9 ? (this.steady[i] ?? 0) + seconds : 0;
+        const f = freq || (this.steady[i] > 0.05 ? 2300 : 0);
         el.hasSignal = f > 0;
         if (f > 0 && !tone) tone = f;
       }
@@ -287,7 +289,6 @@ export class Engine {
     this.tone = tone;
     this.board.setLed(this.boardEl, (this.accLed ?? 0) / span > 0.02);
     this.acc.fill(0);
-    this.edges.fill(0);
     this.accLed = 0;
     this.frameStart = now;
 
