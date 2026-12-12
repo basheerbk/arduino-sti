@@ -2,6 +2,7 @@
 // Everything stays in the browser; the video is saved to the teacher's computer.
 import { h, toast } from '../ui/dialogs.js';
 import { createKeyer } from './chromakey.js';
+import { steadyTrack, wholeMp4 } from './video-file.js';
 
 const TYPES = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'];
 
@@ -16,7 +17,7 @@ const stopTracks = (stream) => stream?.getTracks().forEach((t) => t.stop());
 
 /**
  * @param fileName   name for the saved video, without extension
- * @param onCamera   called with true/false when the webcam bubble appears or goes
+ * @param onCamera   called with true/false: whether the lesson should leave room for the teacher
  * @param onRecording called with (recording, paused); the controls must turn see-through and hide while it is (true, false)
  * @returns { buttons, toggleCamera(), toggleRecord(), togglePause() }
  */
@@ -52,7 +53,7 @@ export function createRecorder({ fileName, onCamera, onRecording }) {
     document.body.classList.toggle('cutout', removed);
     greenButton.classList.toggle('primary', removed);
     greenButton.textContent = removed ? 'Background: removed (X)' : 'Remove background (X)';
-    onCamera?.(!!camera);
+    makeRoom();
   }
 
   async function applyRemoval() {
@@ -117,8 +118,64 @@ export function createRecorder({ fileName, onCamera, onRecording }) {
     bubble.hidden = !camera;
     applyRemoval();
     camButton.classList.toggle('primary', !!camera);
-    onCamera?.(!!camera);
+    problem = '';
+    misses = 0;
+    makeRoom();
   }
+
+  // ---------------------------------------------------------------- Can the camera see you?
+
+  // With the background removed, a covered camera or an empty chair shows nothing at all. Say so
+  // before recording, and don't keep a third of the screen free for nobody.
+  const note = h('div', 'cam-note');
+  note.hidden = true;
+  document.body.append(note);
+  let problem = ''; // '' | 'black' | 'nobody'
+  let misses = 0;
+  const probe = h('canvas');
+  probe.width = 32;
+  probe.height = 18;
+  const probeCtx = probe.getContext('2d', { willReadFrequently: true });
+  const PROBLEMS = {
+    black: ['The camera picture is black', 'Open the camera cover, or close other apps that use the camera.'],
+    nobody: ['The camera can’t see you', 'Sit in front of the camera. If you are there, press X to show the normal picture.'],
+  };
+
+  function makeRoom() {
+    note.hidden = !problem;
+    if (problem) note.replaceChildren(h('b', null, PROBLEMS[problem][0]), h('span', null, PROBLEMS[problem][1]));
+    onCamera?.(!!camera && !problem);
+  }
+
+  function pixels(source) {
+    probeCtx.clearRect(0, 0, probe.width, probe.height);
+    probeCtx.drawImage(source, 0, 0, probe.width, probe.height);
+    return probeCtx.getImageData(0, 0, probe.width, probe.height).data;
+  }
+
+  function look() {
+    let d = pixels(video);
+    let bright = 0;
+    for (let i = 0; i < d.length; i += 4) bright = Math.max(bright, d[i], d[i + 1], d[i + 2]);
+    if (bright < 24) return 'black';
+    if (!removed || !active) return '';
+    if (active === keyer) keyer.draw(); // its picture can only be read right after drawing
+    d = pixels(active === keyer ? keyed : cut);
+    let person = 0;
+    for (let i = 3; i < d.length; i += 4) person += d[i] / 255;
+    return person / (d.length / 4) < (problem ? 0.03 : 0.015) ? 'nobody' : '';
+  }
+
+  setInterval(() => {
+    if (!camera || cameraBusy || !video.videoWidth || document.hidden) return;
+    const now = look();
+    misses = now ? misses + 1 : 0;
+    if (now === problem) return;
+    // Coming back shows at once. Going away takes 3 seconds, and never moves the lesson in the middle of a take.
+    if (now && (misses < 4 || (rec ?? starting))) return;
+    problem = now;
+    makeRoom();
+  }, 750);
 
   const CAMERA_KEY = 'uno-sim-camera';
 
@@ -170,8 +227,13 @@ export function createRecorder({ fileName, onCamera, onRecording }) {
     const analyser = audio.createAnalyser();
     analyser.fftSize = 512;
     voice.connect(analyser);
-    voice.connect(out);
-    if (screen.getAudioTracks().length) audio.createMediaStreamSource(new MediaStream(screen.getAudioTracks())).connect(out);
+    // Everything goes through a limiter, so a loud word doesn't crackle. It also makes the sound
+    // a little louder by itself, which helps a quiet microphone.
+    const limiter = new DynamicsCompressorNode(audio, { threshold: -6, knee: 3, ratio: 20, attack: 0.002, release: 0.15 });
+    const trim = new GainNode(audio, { gain: 0.95 });
+    limiter.connect(trim).connect(out);
+    voice.connect(limiter);
+    if (screen.getAudioTracks().length) audio.createMediaStreamSource(new MediaStream(screen.getAudioTracks())).connect(limiter);
 
     onRecording?.(true, false); // the controls go now, so they aren't in the first second
     await countdown();
@@ -182,14 +244,18 @@ export function createRecorder({ fileName, onCamera, onRecording }) {
       return;
     }
 
+    const picture = await steadyTrack(screen.getVideoTracks()[0]);
     const mimeType = TYPES.find((t) => MediaRecorder.isTypeSupported(t));
-    const recorder = new MediaRecorder(new MediaStream([...screen.getVideoTracks(), ...out.stream.getAudioTracks()]), {
+    const recorder = new MediaRecorder(new MediaStream([picture.track, ...out.stream.getAudioTracks()]), {
       mimeType,
       videoBitsPerSecond: 8_000_000,
     });
     const chunks = [];
     recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-    recorder.onstop = () => save(chunks, recorder.mimeType || mimeType);
+    recorder.onstop = () => {
+      picture.stop();
+      save(chunks, recorder.mimeType || mimeType);
+    };
     screen.getVideoTracks()[0].addEventListener('ended', stopRecording); // the browser's "Stop sharing"
 
     const samples = new Uint8Array(analyser.fftSize);
@@ -254,9 +320,9 @@ export function createRecorder({ fileName, onCamera, onRecording }) {
   /** 3, 2, 1 on screen before the recording begins, so it isn't part of the video. */
   async function countdown() {
     const number = h('b');
-    const box = h('div', 'rec-countdown', number, h('p', null, 'For the controls, move the mouse to the bottom edge.'), h('p', null, 'K  pause   ·   V  stop   ·   →  next   ·   1 2 3  slides, circuit, code'));
+    const box = h('div', 'rec-countdown', number, problem ? h('p', 'warn', `${PROBLEMS[problem][0]}: you won’t be in this video.`) : '', h('p', null, 'For the controls, move the mouse to the bottom edge.'), h('p', null, 'K  pause   ·   V  stop   ·   →  next   ·   1 2 3  slides, circuit, code'));
     document.body.append(box);
-    for (const n of [3, 2, 1]) {
+    for (const n of problem ? [6, 5, 4, 3, 2, 1] : [3, 2, 1]) {
       number.textContent = n;
       await new Promise((r) => setTimeout(r, 1000));
     }
@@ -264,13 +330,18 @@ export function createRecorder({ fileName, onCamera, onRecording }) {
     await new Promise((r) => setTimeout(r, 150));
   }
 
-  function save(chunks, type) {
+  let saving = false;
+  async function save(chunks, type) {
     if (!chunks.length) return toast('Nothing was recorded', 'error');
     const d = new Date();
     const two = (n) => String(n).padStart(2, '0');
     const stamp = `${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}`;
+    saving = true;
+    toast('Preparing your video…', 'warn', 3000);
+    const file = await wholeMp4(new Blob(chunks, { type }));
+    saving = false;
     const a = h('a');
-    a.href = URL.createObjectURL(new Blob(chunks, { type }));
+    a.href = URL.createObjectURL(file);
     a.download = `${fileName}-${stamp}.${type.includes('mp4') ? 'mp4' : 'webm'}`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
@@ -278,7 +349,7 @@ export function createRecorder({ fileName, onCamera, onRecording }) {
   }
 
   window.addEventListener('beforeunload', (e) => {
-    if (rec) e.preventDefault(); // leaving now would lose the take
+    if (rec || saving) e.preventDefault(); // leaving now would lose the take
   });
 
   // ---------------------------------------------------------------- Controls

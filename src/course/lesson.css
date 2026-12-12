@@ -163,6 +163,15 @@ body.teach.show-camera { --cam-w: 30vw; padding-right: var(--cam-w); }
 body.teach .presenter { right: var(--cam-w); background: #fff; }
 body.teach .teach-bar { left: calc((100% - var(--cam-w)) / 2); }
 
+/* Before recording only: the camera is on but shows nothing. */
+.cam-note {
+  position: fixed; right: 16px; bottom: 16px; z-index: 54; display: grid; gap: 4px; width: 280px; padding: 14px 16px;
+  border-radius: 12px; border-left: 5px solid #e8890c; background: #fff7e8; color: #3b2a08; font-size: 14px; line-height: 1.45; box-shadow: var(--shadow);
+}
+.cam-note b { font-size: 16px; }
+.cam-note[hidden], body.on-air .cam-note { display: none; }
+.rec-countdown p.warn { color: #ffc46b; font-weight: 700; }
+
 /* Background removed: just the person, standing on the bottom edge, on the same colour as the view. */
 .cam-key {
   display: none; position: absolute; bottom: 0; right: 18vw; height: 70%; width: auto; max-width: none;
@@ -186,6 +195,9 @@ body.teach-circuit .side { display: none; }
 body.teach-code .layout { grid-template-columns: var(--lesson-w) var(--pal-w) 0 0 minmax(0, 1fr); }
 body.teach-code .stage { visibility: hidden; }
 body.teach-code .side { width: min(1300px, 100%); justify-self: center; }
+body.teach-code.cutout .side { width: min(1300px, 100% - var(--cam-w)); } /* it has the camera's room as a margin */
+body.teach.teach-code { --pal-w: 0px; }
+body.teach.teach-code .palette { visibility: hidden; overflow: hidden; border: 0; }
 body.teach-code .cm-editor { font-size: 26px; }
 
 /* The bar and its More menu. */

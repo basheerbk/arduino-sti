@@ -28,6 +28,7 @@ export async function createSegmenter(video, canvas) {
   let image = null;
   let running = false;
   let lastTime = -1;
+  let stamp = 0; // must grow with every frame
   let threshold = 0.5; // how sure the model must be that a pixel is the person
 
   function draw() {
@@ -42,7 +43,7 @@ export async function createSegmenter(video, canvas) {
       small.height = Math.round((WIDTH * h) / w);
     }
     small.getContext('2d').drawImage(video, 0, 0, small.width, small.height);
-    segmenter.segmentForVideo(small, performance.now(), (result) => {
+    segmenter.segmentForVideo(small, (stamp = Math.max(stamp + 1, performance.now())), (result) => {
       const m = result.confidenceMasks.at(-1); // the person (the last mask, whether or not there is one for the background)
       const values = m.getAsFloat32Array();
       if (!image || image.width !== m.width || image.height !== m.height) {
@@ -62,7 +63,12 @@ export async function createSegmenter(video, canvas) {
 
   function loop() {
     if (!running) return;
-    draw();
+    // One bad frame must not end it: the teacher would be gone for the rest of the video.
+    try {
+      draw();
+    } catch (err) {
+      console.error(err);
+    }
     requestAnimationFrame(loop);
   }
 

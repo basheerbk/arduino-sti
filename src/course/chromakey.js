@@ -115,6 +115,7 @@ export function createKeyer(video, canvas) {
   }
 
   return {
+    draw,
     /** Starts drawing; looks for the screen in the corners. Returns 'green', 'colour', or null if there is no coloured screen. */
     start() {
       const found = sample();
