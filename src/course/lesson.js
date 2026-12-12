@@ -120,11 +120,21 @@ export async function startLesson(app) {
   document.title = `Class ${lesson.number}: ${lesson.title}`;
 
   // Show only the parts this class uses, so a beginner doesn't have to hunt for them.
+  // "All parts" (or a search) brings back the rest.
   const used = new Set(['wire', ...lesson.circuit().parts.map((p) => p.type)]);
   for (const section of document.querySelectorAll('.pal-group')) {
-    for (const item of section.querySelectorAll('.pal-item')) item.hidden = !used.has(item.dataset.type);
-    section.hidden = !section.querySelector('.pal-item:not([hidden])');
+    for (const item of section.querySelectorAll('.pal-item')) item.classList.toggle('extra', !used.has(item.dataset.type));
+    section.classList.toggle('extra', !section.querySelector('.pal-item:not(.extra)'));
   }
+  const palette = document.querySelector('.palette');
+  const showAll = h('button', 'btn small pal-more', 'All parts');
+  showAll.onclick = () => {
+    const few = palette.classList.toggle('lesson-parts');
+    showAll.textContent = few ? 'All parts' : 'Fewer';
+    showAll.title = few ? 'Show every part, not only the ones in this lesson' : 'Show only the parts in this lesson';
+  };
+  showAll.onclick();
+  palette.append(showAll);
 
   // Frame the finished circuit once, so the view doesn't jump as parts are added.
   await app.loadProject(stepState(lesson, lesson.steps.length - 1));

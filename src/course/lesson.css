@@ -30,10 +30,12 @@ body.lesson-mode .lesson {
   background: var(--panel); border-right: 1px solid var(--border);
 }
 body.lesson-mode .layout { grid-template-columns: var(--lesson-w) var(--pal-w) minmax(0, 1fr) 5px var(--side-w); }
-body.lesson-mode .pal-grid { grid-template-columns: 1fr; }
+body.lesson-mode .pal-grid { grid-template-columns: minmax(0, 1fr); }
 body.lesson-mode .pal-search input { padding-left: 8px; }
 body.lesson-mode .pal-search [data-icon] { display: none; }
 body.lesson-mode .pal-thumb { width: 64px; }
+.palette.lesson-parts:not(.searching) .extra { display: none; }
+.pal-more { margin: 8px 10px 10px; justify-content: center; white-space: nowrap; }
 
 .lesson-head { display: flex; align-items: flex-start; gap: 8px; padding: 14px 14px 8px; }
 .lesson-head > div { flex: 1; min-width: 0; }

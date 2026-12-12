@@ -161,7 +161,10 @@ function buildPalette() {
         fitInto(el, thumb);
         item.draggable = true;
         item.addEventListener('dragstart', (e) => {
-          if (engine) return e.preventDefault();
+          if (engine) {
+            e.preventDefault();
+            return toast('Stop the simulation to change the circuit');
+          }
           e.dataTransfer.setData('text/part-type', type);
         });
         item.addEventListener('click', () => {
@@ -190,7 +193,15 @@ function fitInto(el, box, pad = 6) {
     requestAnimationFrame(() => {
       const bw = box.clientWidth || 70;
       const bh = box.clientHeight || 44;
-      if (!el.offsetWidth) return;
+      if (!el.offsetWidth) {
+        // Not on screen yet (a lesson hides some parts): fit it when it first shows.
+        new ResizeObserver((_, seen) => {
+          if (!el.offsetWidth) return;
+          seen.disconnect();
+          fitInto(el, box, pad);
+        }).observe(box);
+        return;
+      }
       const s = Math.min((bw - pad) / el.offsetWidth, (bh - pad) / el.offsetHeight, 1.4);
       el.style.setProperty('--s', s);
     }),
@@ -199,6 +210,7 @@ function fitInto(el, box, pad = 6) {
 
 $('palSearch').addEventListener('input', (e) => {
   const q = e.target.value.trim().toLowerCase();
+  document.querySelector('.palette').classList.toggle('searching', !!q);
   let any = false;
   for (const section of document.querySelectorAll('.pal-group')) {
     let shown = 0;
