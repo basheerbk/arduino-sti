@@ -83,3 +83,18 @@ begin
 end $$;
 create trigger keep_newest before insert or update on public.progress
   for each row execute function public.keep_newest();
+
+-- Payments. Only the payment function (service key) writes here.
+create table public.purchases (
+  order_id text primary key,
+  user_id uuid references auth.users (id) on delete set null,
+  payment_id text unique,
+  amount integer not null check (amount > 0),
+  status text not null default 'created' check (status in ('created', 'paid')),
+  created_at timestamptz not null default now(),
+  paid_at timestamptz
+);
+create index purchases_user on public.purchases (user_id);
+alter table public.purchases enable row level security;
+revoke insert, update, delete on public.purchases from anon, authenticated;
+create policy "read own purchases" on public.purchases for select to authenticated using (user_id = (select auth.uid()));

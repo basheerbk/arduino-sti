@@ -5,7 +5,9 @@ import { merge, toRows } from './sync.js';
 /** True only once the project says Google sign-in is on, so a half-finished setup locks nothing. */
 export let enabled = false;
 /** `ready` is true once a name, age group and the current privacy notice are on record. */
-export const account = { user: null, childName: '', ageGroup: '', ready: false, teacher: false };
+export const account = { user: null, childName: '', ageGroup: '', ready: false, teacher: false, paid: false };
+/** What the payment server says. Off until it has its keys and a price, and then nothing is locked. */
+export const payments = { on: false, rupees: 0, test: false };
 let db = null;
 
 const check = ({ data, error }) => {
@@ -22,6 +24,7 @@ export async function start(onData) {
   const { createClient } = await import('@supabase/supabase-js');
   // PKCE returns the sign-in code in the query string, leaving the #/lesson address alone.
   db = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { flowType: 'pkce' } });
+  Object.assign(payments, await pay({ action: 'info' }).catch(() => ({})));
   const { data } = await db.auth.getSession();
   account.user = data.session?.user ?? null;
   if (!account.user) {
@@ -29,16 +32,58 @@ export async function start(onData) {
     return onData([]);
   }
   const id = account.user.id;
-  const [rows, profile, teacher] = await Promise.all([
+  const [rows, profile, teacher, bought] = await Promise.all([
     db.from('progress').select('*').eq('user_id', id).then(check),
     db.from('profiles').select('child_name, age_group, notice_version').eq('user_id', id).maybeSingle().then(check),
     db.from('teachers').select('user_id').eq('user_id', id).maybeSingle().then(check),
+    db.from('purchases').select('order_id').eq('user_id', id).eq('status', 'paid').limit(1).then(check),
   ]);
+  account.paid = bought.length > 0;
   account.childName = profile?.child_name ?? '';
   account.ageGroup = profile?.age_group ?? '';
   account.teacher = Boolean(teacher);
   markReady(profile?.notice_version === NOTICE_VERSION && Boolean(profile.age_group));
   onData(rows);
+}
+
+/** Asks the payment function (supabase/functions/payments). */
+async function pay(body) {
+  const { data, error } = await db.functions.invoke('payments', { body });
+  if (error) throw new Error((await error.context?.json?.().catch(() => null))?.error ?? error.message);
+  return data;
+}
+
+const loadCheckout = () =>
+  new Promise((done, fail) => {
+    if (window.Razorpay) return done();
+    const script = Object.assign(document.createElement('script'), { src: 'https://checkout.razorpay.com/v1/checkout.js', onload: done });
+    script.onerror = () => fail(new Error('Could not open Razorpay. Check your connection.'));
+    document.head.append(script);
+  });
+
+/** Opens Razorpay. Resolves true once the server has confirmed the money, false if closed unpaid. */
+export async function buy(name) {
+  const order = await pay({ action: 'order' });
+  if (!order.paid) {
+    await loadCheckout();
+    const answer = await new Promise((done) => {
+      new window.Razorpay({
+        key: order.keyId,
+        order_id: order.orderId,
+        amount: order.amount,
+        currency: 'INR',
+        name,
+        description: 'Full course',
+        prefill: { name: account.childName, email: account.user.email },
+        handler: done,
+        modal: { ondismiss: () => done(null) },
+      }).open();
+    });
+    if (!answer) return false;
+    await pay({ action: 'verify', ...answer });
+  }
+  account.paid = true;
+  return true;
 }
 
 export const signIn = () =>

@@ -119,6 +119,38 @@ export function welcomePage(app, done) {
   app.replaceChildren(form);
 }
 
+/** Shown for a paid lesson that has not been bought. */
+export function payPage(app, lesson, bought) {
+  const { rupees, test } = cloud.payments;
+  const button = h('button', 'btn accent', `Unlock all lessons for ₹${rupees}`);
+  const error = h('p', 'problem');
+  button.onclick = async () => {
+    button.disabled = true;
+    error.textContent = '';
+    try {
+      if (await cloud.buy(BRAND.name)) return bought();
+    } catch (e) {
+      error.textContent = e.message;
+    }
+    button.disabled = false;
+  };
+  app.className = '';
+  app.replaceChildren(
+    h(
+      'section',
+      'panel setup',
+      h('h1', null, 'Unlock the full course'),
+      h('p', 'lead', `Lesson ${lesson.number}, ${lesson.headline}, is part of the full course.`),
+      h('p', null, 'Pay once. Lesson 1 and the simulator stay free.'),
+      cloud.account.ageGroup === 'under18' ? h('p', 'muted', 'Ask a parent or guardian to make the payment.') : null,
+      test ? h('p', 'problem', 'Test mode: no real money is taken.') : null,
+      button,
+      error,
+      a('back', '#/', '‹ Back to the course'),
+    ),
+  );
+}
+
 export function privacyPage(app) {
   const part = (title, text) => [h('h2', null, title), h('p', null, text)];
   app.className = '';
@@ -130,6 +162,7 @@ export function privacyPage(app) {
       ...part('What we keep', `When you sign in with Google, ${BRAND.name} receives your name, email address and picture link. We also keep the first name you give, your age group, when you accepted this notice, and which lessons were finished, video position and quiz score.`),
       ...part('Who can see it', 'You see your own records. The course teacher sees each learner’s first name and lessons. We do not sell or share this information, and there are no adverts.'),
       ...part('Where it is kept', 'With Supabase, our database provider, on servers in Mumbai, India.'),
+      ...part('Payments', 'Razorpay takes payments. We keep the order and payment numbers, the amount and the date. We never see your card or UPI details.'),
       ...part('Under 18', 'Ask a parent or guardian before you sign up.'),
       ...part('Removing it', 'Ask your teacher to delete the account and its records.'),
       a('back', '#/', '‹ Back to the course'),

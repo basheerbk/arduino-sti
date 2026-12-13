@@ -7,7 +7,7 @@ import { h } from '../ui/dialogs.js';
 import { VIDEOS, QUIZZES } from './videos.js';
 import { BRAND } from './brand.js';
 import * as cloud from './account.js';
-import { authPage, welcomePage, privacyPage, goOn } from './auth-pages.js';
+import { authPage, welcomePage, privacyPage, payPage, goOn } from './auth-pages.js';
 import { icon } from '../ui/icons.js';
 
 const LESSONS = Object.entries({ ...MORE, ...MODULE_1 })
@@ -284,6 +284,8 @@ function lessonPage(lesson) {
 /** Every lesson asks for sign-in once accounts are switched on.
     This is a friendly gate, not protection: the lesson files are still public. */
 const locked = () => cloud.enabled && !(cloud.account.user && cloud.account.ready);
+/** With payments on, everything after Lesson 1 has to be bought (teachers excepted). */
+const unbought = (lesson) => cloud.payments.on && lesson.number > 1 && !cloud.account.paid && !cloud.account.teacher;
 
 async function teacherPage() {
   app.className = '';
@@ -303,14 +305,14 @@ async function teacherPage() {
   }
 }
 
-/** The header's sign-in button, or the child's name, Teacher and Sign out. */
+/** The header's sign-in button, or the learner's name and Sign out. A teacher opens #/teacher by address. */
 function accountBar() {
   const box = document.getElementById('account');
   if (!cloud.enabled) return;
   const button = (label, onclick) => Object.assign(h('button', 'btn ghost', label), { onclick });
-  const { user, childName, teacher } = cloud.account;
+  const { user, childName } = cloud.account;
   if (!user) return box.replaceChildren(link('btn accent', '#/signin', 'Sign in'));
-  box.replaceChildren(link('btn ghost', '#/welcome', childName || 'Add your name'), ...(teacher ? [link('btn ghost', '#/teacher', 'Teacher')] : []), button('Sign out', () => cloud.signOut(KEY)));
+  box.replaceChildren(link('btn ghost', '#/welcome', childName || 'Add your name'), button('Sign out', () => cloud.signOut(KEY)));
 }
 
 function route() {
@@ -329,6 +331,7 @@ function route() {
       welcomePage(app, accountBar);
     }
   }
+  else if (lesson && unbought(lesson)) payPage(app, lesson, route);
   else if (lesson) lessonPage(lesson);
   else home();
   scrollTo(0, 0);
