@@ -1,17 +1,18 @@
 // Built-in recorder for Teach mode: a webcam column, and recording of this tab with the microphone.
 // Everything stays in the browser; the video is saved to the teacher's computer.
-import { h, toast } from '../ui/dialogs.js';
+import { h, modal, toast } from '../ui/dialogs.js';
 import { createKeyer } from './chromakey.js';
+import { HUSKY_ID, huskyAddress, openHusky } from './husky.js';
 import { steadyTrack, wholeMp4 } from './video-file.js';
 
 const TYPES = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'];
 
-const reason = (err, what) =>
-  err?.name === 'NotAllowedError'
-    ? `${what} was not allowed. Allow it in the browser and try again.`
-    : err?.name === 'NotFoundError'
-      ? `No ${what.toLowerCase()} found.`
-      : `${what} failed: ${err?.message ?? err}`;
+const reason = (err, what) => {
+  if (err?.name === 'HuskyError') return err.message;
+  if (err?.name === 'NotAllowedError') return `${what} was not allowed. Allow it in the browser and try again.`;
+  if (err?.name === 'NotFoundError') return `No ${what.toLowerCase()} found.`;
+  return `${what} failed: ${err?.message ?? err}`;
+};
 
 const stopTracks = (stream) => stream?.getTracks().forEach((t) => t.stop());
 
@@ -19,7 +20,7 @@ const stopTracks = (stream) => stream?.getTracks().forEach((t) => t.stop());
  * @param fileName   name for the saved video, without extension
  * @param onCamera   called with true/false: whether the lesson should leave room for the teacher
  * @param onRecording called with (recording, paused); the controls must turn see-through and hide while it is (true, false)
- * @returns { buttons, toggleCamera(), toggleRecord(), togglePause() }
+ * @returns { camButton, recButton, buttons, toggleCamera(), toggleRecord(), togglePause() }
  */
 export function createRecorder({ fileName, onCamera, onRecording }) {
   // ---------------------------------------------------------------- Webcam bubble
@@ -98,6 +99,137 @@ export function createRecorder({ fileName, onCamera, onRecording }) {
     toast(by > 0 ? 'Removing more' : 'Removing less');
   }
 
+  // Which camera: the one picked under "More", or the browser's own choice if it isn't connected.
+  const PICKED_KEY = 'uno-sim-camera-id';
+  const SIZE = { width: { ideal: 1280 }, height: { ideal: 720 } };
+  const HUSKY_KEY = 'uno-sim-husky'; // its address, as pasted by the teacher
+  const openCamera = (id) => (id === HUSKY_ID ? connectHusky() : openWebcam(id));
+  const openWebcam = (id) => navigator.mediaDevices.getUserMedia({ video: id ? { ...SIZE, deviceId: { exact: id } } : SIZE });
+
+  // What each camera looks at, remembered by its name. Your face is mirrored and cut out from the
+  // background. A real circuit is shown whole and the right way round, so its labels can be read.
+  const CIRCUIT_KEY = 'uno-sim-camera-circuit';
+  const readCircuit = () => {
+    try {
+      return JSON.parse(localStorage.getItem(CIRCUIT_KEY)) ?? {};
+    } catch {
+      return {};
+    }
+  };
+  const cameraName = () => camera?.getVideoTracks()[0].label ?? '';
+  const showsCircuit = () => !!camera && (readCircuit()[cameraName()] ?? /\bOBS\b|husky/i.test(cameraName()));
+
+  function setAim(circuit) {
+    wantRemoval = !circuit;
+    document.body.classList.toggle('cam-circuit', circuit);
+    aimButton.hidden = !camera;
+    aimButton.textContent = circuit ? 'Camera shows: a circuit' : 'Camera shows: me';
+  }
+
+  function toggleAim() {
+    if (!camera || cameraBusy) return;
+    localStorage.setItem(CIRCUIT_KEY, JSON.stringify({ ...readCircuit(), [cameraName()]: !showsCircuit() }));
+    cameraChanged();
+  }
+
+  function connectHusky() {
+    toast('Connecting to the HuskyLens…');
+    return openHusky(localStorage.getItem(HUSKY_KEY));
+  }
+
+  function askHusky() {
+    const input = h('input');
+    input.placeholder = 'http://192.168.1.5/';
+    input.value = localStorage.getItem(HUSKY_KEY) ? `http://${localStorage.getItem(HUSKY_KEY)}/` : '';
+    input.setAttribute('aria-label', 'HuskyLens link');
+    input.setAttribute('autofocus', '');
+    const go = h('button', 'btn primary', 'Connect');
+    const form = h(
+      'form',
+      'husky-form',
+      h('p', null, 'On the HuskyLens 2, open Video Streaming, turn on WebRTC Streaming and open any model. Then paste the link or address it shows.'),
+      input,
+      h('p', 'muted', 'The HuskyLens and this computer must be on the same network. If the browser asks to reach devices on your network, choose Allow.'),
+      h('div', 'modal-actions', go),
+    );
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const address = huskyAddress(input.value);
+      if (!address) return toast('That is not a HuskyLens link. It looks like http://192.168.1.5/', 'error', 5000);
+      const changed = address !== localStorage.getItem(HUSKY_KEY);
+      localStorage.setItem(HUSKY_KEY, address);
+      box.close();
+      listCameras();
+      pickCamera(HUSKY_ID, changed);
+    };
+    const box = modal(form, { title: 'Use a HuskyLens', className: 'small' });
+  }
+
+  async function openPicked() {
+    const id = localStorage.getItem(PICKED_KEY);
+    if (id) {
+      try {
+        return await openCamera(id);
+      } catch (err) {
+        if (err?.name === 'NotAllowedError') throw err;
+        if (id === HUSKY_ID) toast(reason(err), 'error', 8000);
+      }
+    }
+    return openCamera();
+  }
+
+  async function showCamera(stream) {
+    camera = stream;
+    // Unplugged, or its program was closed. Stopping it ourselves doesn't come here.
+    stream.getVideoTracks()[0].addEventListener('ended', () => {
+      if (camera !== stream) return;
+      camera = null;
+      cameraChanged();
+      toast('The camera stopped. Check that it is connected, then turn it on again.', 'error', 5000);
+    });
+    video.srcObject = stream;
+    await video.play().catch(() => {});
+    await new Promise((r) => setTimeout(r, 700)); // let the exposure settle before looking for the backdrop
+  }
+
+  /** Changes to another camera. The one in use stays on until the new one has started. */
+  async function pickCamera(id, again = false) {
+    if (cameraBusy) return toast('A camera is still starting. Try again in a moment.');
+    if (!again && camera?.getVideoTracks()[0].getSettings().deviceId === id) return;
+    cameraBusy = true;
+    try {
+      const next = await openCamera(id);
+      stopTracks(camera);
+      await showCamera(next);
+      localStorage.setItem(PICKED_KEY, id);
+      localStorage.setItem(CAMERA_KEY, '1');
+    } catch (err) {
+      toast(reason(err, 'Camera'), 'error', 8000);
+    }
+    cameraBusy = false;
+    cameraChanged();
+  }
+
+  /** The list under "More". Browsers give the names only once a camera has been allowed. */
+  async function listCameras() {
+    const all = (await navigator.mediaDevices?.enumerateDevices?.().catch(() => [])) ?? [];
+    const found = all.filter((d) => d.kind === 'videoinput' && d.label);
+    const husky = localStorage.getItem(HUSKY_KEY);
+    if (husky) found.push({ label: 'HuskyLens', deviceId: HUSKY_ID });
+    const now = camera?.getVideoTracks()[0].getSettings().deviceId;
+    cameraList.replaceChildren(
+      h('small', null, 'Choose a camera'),
+      ...found.map((d) => {
+        const b = button(d.label.replace(/ \([0-9a-f]{4}:[0-9a-f]{4}\)$/i, ''), () => pickCamera(d.deviceId));
+        b.classList.toggle('primary', d.deviceId === now);
+        b.setAttribute('aria-pressed', String(d.deviceId === now));
+        return b;
+      }),
+      button(husky ? 'Change HuskyLens link…' : 'Add a HuskyLens by link…', askHusky),
+    );
+  }
+  navigator.mediaDevices?.addEventListener?.('devicechange', listCameras);
+
   async function toggleCamera() {
     if (cameraBusy) return;
     if (camera) {
@@ -106,21 +238,25 @@ export function createRecorder({ fileName, onCamera, onRecording }) {
     } else {
       cameraBusy = true;
       try {
-        camera = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } } });
-        video.srcObject = camera;
-        await video.play().catch(() => {});
-        await new Promise((r) => setTimeout(r, 700)); // let the exposure settle before looking for the backdrop
+        await showCamera(await openPicked());
       } catch (err) {
         toast(reason(err, 'Camera'), 'error', 5000);
       }
       cameraBusy = false;
     }
+    cameraChanged();
+  }
+
+  function cameraChanged() {
+    if (camera) setAim(showsCircuit());
+    else aimButton.hidden = true;
     bubble.hidden = !camera;
     applyRemoval();
     camButton.classList.toggle('primary', !!camera);
     problem = '';
     misses = 0;
     makeRoom();
+    listCameras();
   }
 
   // ---------------------------------------------------------------- Can the camera see you?
@@ -366,6 +502,10 @@ export function createRecorder({ fileName, onCamera, onRecording }) {
   const recButton = button('● Record (V)', toggleRecord);
   const greenButton = button('Remove background (X)', toggleGreen);
   const pauseButton = button('Pause (K)', togglePause);
+  const aimButton = button('Camera shows: me', toggleAim);
+  aimButton.title = 'Press to change between you and a real circuit';
+  aimButton.hidden = true;
+  const cameraList = h('div', 'cam-list');
   const level = h('span', 'mic-level', h('i'));
   level.title = 'Microphone level';
 
@@ -382,6 +522,7 @@ export function createRecorder({ fileName, onCamera, onRecording }) {
     if (!rec?.resuming) onRecording?.(!!rec, paused);
   }
   update();
+  listCameras();
 
-  return { camButton, buttons: [greenButton, recButton, pauseButton, level], toggleCamera: chooseCamera, startCamera, toggleRecord, togglePause, toggleGreen, adjustGreen };
+  return { camButton, recButton, buttons: [greenButton, aimButton, cameraList, pauseButton, level], toggleCamera: chooseCamera, startCamera, toggleRecord, togglePause, toggleGreen, adjustGreen };
 }

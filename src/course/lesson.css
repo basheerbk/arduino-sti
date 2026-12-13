@@ -160,6 +160,10 @@ body.teach { --cam-w: 0px; }
 body.teach.show-camera { --cam-w: 30vw; padding-right: var(--cam-w); }
 .cam-bubble { position: fixed; top: 0; right: 0; bottom: 0; width: var(--cam-w); z-index: 52; overflow: hidden; background: #000; }
 .cam-bubble video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; }
+/* A camera over a real circuit: the whole picture, not mirrored. */
+body.teach.show-camera.cam-circuit { --cam-w: 40vw; }
+.cam-circuit .cam-bubble video { object-fit: contain; transform: none; }
+.cam-circuit .cam-key { transform: translateX(50%); }
 body.teach .presenter { right: var(--cam-w); background: #fff; }
 body.teach .teach-bar { left: calc((100% - var(--cam-w)) / 2); }
 
@@ -209,6 +213,11 @@ body:not(.on-air) .teach-bar .btn.primary { background: var(--accent); border-co
 }
 .teach-more.open { display: flex; }
 .teach-more .row { display: flex; gap: 4px; }
+.cam-list { display: flex; flex-direction: column; gap: 4px; padding: 6px 0 2px; }
+.teach-more .btn[hidden] { display: none; }
+.husky-form input { width: 100%; }
+.cam-list small { padding: 0 4px; color: var(--muted); }
+.cam-list .btn { max-width: 280px; overflow: hidden; text-overflow: ellipsis; text-align: left; }
 .teach-more .row .btn { flex: 1; }
 .teach-more .mic-level { width: 100%; }
 body.recording .more-btn { background: #b62324; border-color: #b62324; color: #fff; }

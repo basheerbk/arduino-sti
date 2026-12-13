@@ -10,3 +10,5 @@ export const NOTICE_VERSION = '2026-12-13';
 export const SETUP_KEY = 'uno-setup-done';
 /** '1' or '0' on this device: whether the signed-in person is on the teacher list (read by gate.js). */
 export const TEACHER_KEY = 'uno-teacher';
+/** The lesson last opened in Teaching mode on this device. */
+export const LAST_TAUGHT_KEY = 'uno-last-taught';

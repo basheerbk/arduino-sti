@@ -6,12 +6,12 @@ import { h, toast, modal } from '../ui/dialogs.js';
 import { createRecorder } from './recorder.js';
 import { buildGuides, codeChange } from './guide.js';
 import { slideView } from './slides.js';
-import { isTeacher } from '../lms/gate.js';
+import { LAST_TAUGHT_KEY } from '../lms/config.js';
 import './lesson.css';
 
 const query = new URLSearchParams(location.search);
 export const lessonId = LESSONS[query.get('class')] ? query.get('class') : null;
-export const teaching = !!lessonId && query.has('teach') && isTeacher;
+export const teaching = !!lessonId && query.has('teach');
 
 const PROGRESS_KEY = 'uno-sim-progress';
 
@@ -102,7 +102,10 @@ export async function startLesson(app) {
   const wiring = (i) => !!(lesson.steps[i].parts || lesson.steps[i].wires);
 
   document.body.classList.add('lesson-mode');
-  if (teaching) document.body.classList.add('teach', 'caption');
+  if (teaching) {
+    document.body.classList.add('teach', 'caption');
+    localStorage.setItem(LAST_TAUGHT_KEY, lessonId); // /teach opens it again
+  }
   document.getElementById('layout').classList.remove('code-hidden');
   document.title = `Class ${lesson.number}: ${lesson.title}`;
 
@@ -382,7 +385,7 @@ export async function startLesson(app) {
     });
     if (lesson.serial) document.body.classList.add('show-serial');
 
-    // The bar: the three views and the camera. Everything else is under "More", or on a key.
+    // The bar: the three views, the camera, recording and the list of lessons. Everything else is under "More", or on a key.
     for (const [name, label] of [['presentation', 'Presentation'], ['circuit', 'Circuit'], ['code', 'Code']]) {
       viewButtons[name] = button('btn small', label, () => setView(name));
     }
@@ -391,7 +394,6 @@ export async function startLesson(app) {
       'teach-more',
       h('div', 'row', button('btn small', '‹ Back', () => (presenting ? goSlide(slide - 1) : advance(-1))), button('btn small', 'Next ›', () => (presenting ? goSlide(slide + 1) : advance(1)))),
       ...recorder.buttons,
-      button('btn small', 'Exit', exit.onclick),
     );
     const moreButton = button('btn small more-btn', 'More ⋯', () => more.classList.toggle('open'));
     // Only while recording: no menu to open, just what is needed mid-lesson.
@@ -409,6 +411,8 @@ export async function startLesson(app) {
       air('❚❚', 'Pause', () => recorder.togglePause()),
       air('■', 'Stop', () => recorder.toggleRecord()),
       recorder.camButton,
+      recorder.recButton,
+      button('btn small', 'Lessons', () => (location.href = '/teach/?lessons')),
       moreButton,
       more,
     );
@@ -429,13 +433,14 @@ export async function startLesson(app) {
       bar.classList.remove('show');
       more.classList.remove('open');
     };
-    wake = () => {
+    wake = (ms = 1800) => {
       bar.classList.add('show');
       clearTimeout(idle);
       idle = setTimeout(() => {
         if (document.body.classList.contains('recording') && !onAir) return; // paused: stay, to carry on or stop
+        if (more.classList.contains('open') && bar.matches(':hover')) return wake(); // still choosing
         rest();
-      }, 1800);
+      }, ms);
     };
     window.addEventListener(
       'pointermove',
@@ -458,7 +463,7 @@ export async function startLesson(app) {
       },
       true,
     );
-    wake();
+    wake(8000); // long enough to see what is there
   }
 
   window.addEventListener('resize', frame);

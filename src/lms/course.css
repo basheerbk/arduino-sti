@@ -40,6 +40,12 @@
 .unit summary span { font-weight: 400; font-size: 14px; color: var(--soft); }
 .unit summary b { display: block; font-size: 16px; color: var(--ink); }
 .unit .inside { padding: 0 18px 16px 66px; }
+.teach-row { display: flex; align-items: center; gap: 14px; margin-top: 8px; padding: 12px 18px; border: 1px solid var(--line); border-radius: 16px; background: #fff; font-size: 14px; color: var(--soft); }
+.teach-row i { flex: none; width: 34px; height: 34px; border-radius: 10px; display: grid; place-content: center; font-style: normal; font-weight: 700; color: #fff; background: var(--m); }
+.teach-row span { flex: 1; }
+.teach-row b { display: block; font-size: 16px; color: var(--ink); }
+.teach-row span a { color: var(--teal); }
+.teach-row .btn { flex: none; min-height: 40px; padding: 6px 18px; }
 .unit .inside ul { margin: 0 0 10px; padding-left: 18px; font-size: 15px; }
 .unit .inside li::marker { color: var(--m); }
 .unit .inside a { font-size: 14px; font-weight: 700; color: var(--teal); }
