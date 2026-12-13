@@ -8,3 +8,5 @@ export const SUPABASE_KEY = 'sb_publishable_s9W-nsYqhkn3TCZlY_V0_Q_TMl6YnUw';
 export const NOTICE_VERSION = '2026-12-13';
 /** Marks, on this device, that the signed-in person has finished setting up (read by gate.js). */
 export const SETUP_KEY = 'uno-setup-done';
+/** '1' or '0' on this device: whether the signed-in person is on the teacher list (read by gate.js). */
+export const TEACHER_KEY = 'uno-teacher';

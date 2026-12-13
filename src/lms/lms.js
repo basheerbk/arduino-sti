@@ -114,7 +114,7 @@ function home() {
       h(
         'div',
         null,
-        h('p', 'eyebrow', 'Arduino electronics course'),
+        h('p', 'eyebrow', 'Arduino and IoT foundations'),
         h('h1', null, 'Build it. Code it. ', h('em', null, 'See it work.')),
         h('p', 'sub', 'Watch a short lesson, build the circuit in your browser, then check what you learned.'),
         go,

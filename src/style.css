@@ -283,6 +283,8 @@ svg.pins {
 .pin-hit.used { fill: rgba(67, 160, 71, 0.55); }
 .pin-hit.net-hl { fill: rgba(255, 196, 0, 0.75); stroke: #c79100; stroke-width: 0.8; }
 .canvas.drawing .pin-hit { stroke: rgba(0, 151, 157, 0.55); stroke-width: 0.6; }
+/* While running, a part covers the breadboard holes under it, so a press on it never lands on a hole. */
+.canvas.locked .part { isolation: isolate; }
 .canvas.locked .pin-hit { cursor: help; }
 .canvas.locked .pin-hit:hover { fill: rgba(255, 196, 0, 0.75); }
 

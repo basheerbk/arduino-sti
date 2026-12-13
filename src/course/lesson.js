@@ -6,11 +6,12 @@ import { h, toast, modal } from '../ui/dialogs.js';
 import { createRecorder } from './recorder.js';
 import { buildGuides, codeChange } from './guide.js';
 import { slideView } from './slides.js';
+import { isTeacher } from '../lms/gate.js';
 import './lesson.css';
 
 const query = new URLSearchParams(location.search);
 export const lessonId = LESSONS[query.get('class')] ? query.get('class') : null;
-export const teaching = !!lessonId && query.has('teach');
+export const teaching = !!lessonId && query.has('teach') && isTeacher;
 
 const PROGRESS_KEY = 'uno-sim-progress';
 
@@ -50,7 +51,7 @@ function lessonList() {
 }
 
 /**
- * Asks how to use the app. Learning is the plain simulator: students follow the recorded
+ * Asks a teacher how to use the app (learners are never asked). Learning is the plain simulator: students follow the recorded
  * video elsewhere and build here. Teaching picks a class to present and record.
  * @param onPractice  called when the plain simulator is wanted, also if the dialog is just closed
  */

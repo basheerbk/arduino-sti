@@ -1,5 +1,5 @@
 // Google sign-in and saved progress, through Supabase (config.js).
-import { SUPABASE_URL, SUPABASE_KEY, NOTICE_VERSION, SETUP_KEY } from './config.js';
+import { SUPABASE_URL, SUPABASE_KEY, NOTICE_VERSION, SETUP_KEY, TEACHER_KEY } from './config.js';
 import { merge, toRows } from './sync.js';
 
 /** True only once the project says Google sign-in is on, so a half-finished setup locks nothing. */
@@ -29,6 +29,7 @@ export async function start(onData) {
   account.user = data.session?.user ?? null;
   if (!account.user) {
     localStorage.removeItem(SETUP_KEY);
+    localStorage.removeItem(TEACHER_KEY);
     return onData([]);
   }
   const id = account.user.id;
@@ -42,6 +43,7 @@ export async function start(onData) {
   account.childName = profile?.child_name ?? '';
   account.ageGroup = profile?.age_group ?? '';
   account.teacher = Boolean(teacher);
+  localStorage.setItem(TEACHER_KEY, teacher ? '1' : '0');
   markReady(profile?.notice_version === NOTICE_VERSION && Boolean(profile.age_group));
   onData(rows);
 }
@@ -96,6 +98,7 @@ export async function signOut(key) {
   await db.auth.signOut();
   localStorage.removeItem(key);
   localStorage.removeItem(SETUP_KEY);
+  localStorage.removeItem(TEACHER_KEY);
   location.reload();
 }
 

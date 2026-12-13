@@ -1,0 +1,16 @@
+// The courses on the home page, in order. To add one: give it a page of its own and an entry here.
+// Without an `href` it shows as planned, with nothing to open.
+export const COURSES = [
+  {
+    title: 'Arduino and IoT Foundations',
+    text: 'Start from zero. Learn circuits, sensors, displays and motors with the Arduino Uno, and finish with smart devices of your own.',
+    facts: ['31 lessons', '14 projects', 'Beginner', 'English'],
+    picture: '/brand/art/module-1.webp',
+    href: '/course.html',
+  },
+  {
+    title: 'ESP32 and Wi-Fi',
+    text: 'Connect your projects to Wi-Fi, control them from a phone and see their readings from anywhere.',
+    facts: ['After Arduino Foundations'],
+  },
+];

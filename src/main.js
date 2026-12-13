@@ -9,6 +9,7 @@ import { createCodeEditor } from './ui/code-editor.js';
 import { h, modal, confirmBox, toast, encodeProject, decodeProject } from './ui/dialogs.js';
 import { icon, renderIcons } from './ui/icons.js';
 import { lessonId, startLesson, chooseMode } from './course/lesson.js';
+import { isTeacher } from './lms/gate.js';
 
 const $ = (id) => document.getElementById(id);
 // A lesson keeps its own saved work, so it never overwrites the free-practice project.
@@ -573,6 +574,7 @@ function openGallery() {
   for (const t of m.el.querySelectorAll('.card-thumb')) fitInto(t.firstChild, t, 18);
 }
 $('examplesBtn').addEventListener('click', openGallery);
+$('lessonsBtn').hidden = !isTeacher;
 $('lessonsBtn').addEventListener('click', () => chooseMode());
 
 // ======================================================================= Simulation
@@ -1046,9 +1048,9 @@ async function boot() {
   const welcome = () => {
     if (!localStorage.getItem(WELCOME_KEY)) showWelcome();
   };
-  // Opening the app asks for learning or teaching. "?practice" (added once the simulator is
+  // Opening the app asks a teacher for learning or teaching; learners go straight in. "?practice" (added once the simulator is
   // chosen, so a reload doesn't ask again) goes straight in, and so do phones: teaching needs a computer.
-  if (phone.matches || new URLSearchParams(location.search).has('practice') || localStorage.getItem(SKIP_START_KEY)) return welcome();
+  if (!isTeacher || phone.matches || new URLSearchParams(location.search).has('practice') || localStorage.getItem(SKIP_START_KEY)) return welcome();
   chooseMode({
     onPractice: () => {
       history.replaceState(null, '', `${location.pathname}?practice`);
