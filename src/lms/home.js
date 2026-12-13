@@ -3,6 +3,7 @@ import { MODULE_1 } from '../course/module-1.js';
 import { MORE } from '../course/more-lessons.js';
 import { h } from '../ui/dialogs.js';
 import { BRAND } from './brand.js';
+import { SETUP_KEY } from './config.js';
 
 for (const e of document.querySelectorAll('[data-name]')) e.textContent = BRAND.name;
 for (const e of document.querySelectorAll('[data-line]')) e.textContent = BRAND.line;
@@ -50,3 +51,10 @@ function show(n) {
 }
 document.getElementById('filters').append(...filters);
 show(0);
+
+// Someone already signed in wants their lessons, not the sign-in page.
+if (localStorage.getItem(SETUP_KEY)) {
+  const link = document.querySelector('.who a');
+  link.textContent = 'My course';
+  link.href = '/learn.html';
+}

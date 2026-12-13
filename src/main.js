@@ -1023,7 +1023,7 @@ async function boot() {
   if (hash.startsWith('#p=')) {
     try {
       const p = await decodeProject(hash.slice(3));
-      history.replaceState(null, '', location.pathname + location.search);
+      history.replaceState(null, '', location.pathname + (location.search || '?practice'));
       await loadProject(p);
       toast(`Opened shared project “${projectName.value}”`, 'ok', 3500);
       localStorage.setItem(WELCOME_KEY, '1');

@@ -52,7 +52,7 @@ export class BrowserPage {
     throw new Error(`timed out waiting for: ${expr} — page is at ${where}`);
   }
   /** Opens the simulator (npm run dev must be running). */
-  async goto(url = APP) {
+  async goto(url = `${APP}?start`) {
     await this.send('Page.navigate', { url });
     await this.waitFor(`location.href.startsWith(${JSON.stringify(url)}) && document.readyState === 'complete'`);
   }

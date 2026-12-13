@@ -163,7 +163,7 @@ export async function startLesson(app) {
   const tabs = h('div', 'lesson-tabs');
   const exit = h('button', 'lesson-exit', '✕');
   exit.title = 'Leave the lesson';
-  exit.onclick = () => (location.href = location.pathname);
+  exit.onclick = () => (location.href = `${location.pathname}?start`);
   panel.append(h('div', 'lesson-head', h('div', null, h('span', 'num', `Class ${lesson.number}`), h('h2', null, lesson.title)), exit), tabs, body);
 
   function remember(done = false) {
