@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Learn Arduino electronics with short lessons and a simulator that runs in your browser." />
+    <meta name="theme-color" content="#0B3B40" />
+    <title>SparkLab</title>
+    <link rel="icon" href="/brand/mark.svg" />
+    <link rel="stylesheet" href="/src/lms/lms.css" />
+    <link rel="stylesheet" href="/src/lms/home.css" />
+  </head>
+  <body class="landing">
+    <header class="top">
+      <a class="brand" href="/home.html"><img src="/brand/mark.svg" alt="" width="40" height="40" /><span><b data-name></b><small data-line></small></span></a>
+      <nav class="pill">
+        <a href="#how">How it works</a>
+        <a href="#course">Course</a>
+        <a href="#teachers">Teachers</a>
+        <a href="/?practice">Simulator</a>
+      </nav>
+      <span class="who"><a class="btn accent" href="/learn.html#/signin">Sign in</a></span>
+    </header>
+
+    <section class="hero2">
+      <div class="wrap split">
+        <div>
+          <p class="tagpill">Arduino electronics course · 31 lessons</p>
+          <h1>Build <em>real circuits</em>, right in your <em>browser.</em></h1>
+          <p class="sub">Short lessons with an Arduino simulator built in. Wire it, code it and see it work. No board and nothing to install.</p>
+          <div class="actions">
+            <a class="btn accent" href="/learn.html">Start the course →</a>
+            <a class="btn ghost" href="/?practice">Open the simulator</a>
+          </div>
+          <p class="small">Sign in with Google to open the lessons and the simulator.</p>
+        </div>
+        <div class="art">
+          <img src="/brand/art/student.webp" width="1168" height="880" alt="A smiling student building an LED circuit with an Arduino board (picture made with AI)" />
+          <div class="float">
+            <span class="dots"><i style="--c: #ef4444"></i><i style="--c: #f59e0b"></i><i style="--c: #22c55e"></i></span>
+            <span><b>One small light</b>is where every inventor starts</span>
+          </div>
+          <svg class="doodle bulb" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 8a17 17 0 0 0-10 31c3 2 4 5 4 8h12c0-3 1-6 4-8A17 17 0 0 0 32 8ZM26 53h12M28 59h8M27 27l5 6 5-6M32 33v13" /></svg>
+          <svg class="doodle spk" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6c3 17 9 23 26 26-17 3-23 9-26 26-3-17-9-23-26-26 17-3 23-9 26-26Z" /></svg>
+          <svg class="doodle wire" viewBox="0 0 120 60" aria-hidden="true"><path d="M4 44c14-40 34-40 40-18s20 30 34 4 26-22 38-8" /><circle cx="4" cy="46" r="4" /><circle cx="116" cy="22" r="4" /></svg>
+          <small class="credit">Picture made with AI</small>
+        </div>
+      </div>
+      <div class="ticker" aria-hidden="true"><div id="ticker"></div></div>
+    </section>
+
+    <section class="band" id="how">
+      <div class="wrap">
+        <h2 class="big">How it <em>works</em></h2>
+        <ol class="road">
+          <li><b>Watch</b><span>See the idea, the circuit and the code explained.</span></li>
+          <li><b>Build</b><span>Drag the parts, connect the wires and write the code.</span></li>
+          <li><b>Run</b><span>Press start and watch the lights, motors and screen respond.</span></li>
+          <li><b>Check</b><span>Answer a few questions and try a harder challenge.</span></li>
+        </ol>
+        <p class="note">Video lessons are being added one by one. Every lesson has notes and a printable handout.</p>
+      </div>
+    </section>
+
+    <section class="band white action">
+      <div class="wrap">
+        <h2 class="big">See it <em>in action</em></h2>
+        <p class="lead mid">This is the real simulator: the circuit, the code and the lights, side by side.</p>
+        <figure>
+          <img src="/brand/simulator.jpg" width="1280" height="760" loading="lazy" alt="The simulator running a pedestrian crossing: three lights, a button and a buzzer wired to an Arduino Uno, with its code beside it" />
+        </figure>
+        <p class="mid"><a class="btn" href="/?practice">Open the simulator</a></p>
+      </div>
+    </section>
+
+    <section class="band white" id="course">
+      <div class="wrap">
+        <h2 class="big">Course <em>roadmap</em></h2>
+        <p class="lead mid" id="count"></p>
+        <div class="filters" id="filters"></div>
+        <div class="modules" id="modules"></div>
+      </div>
+    </section>
+
+    <section class="band" id="teachers">
+      <div class="wrap two">
+        <div>
+          <h2>Made for the classroom</h2>
+          <p class="lead">Teaching mode puts the slides, the circuit and the code one key apart.</p>
+          <ul>
+            <li>Illustrated slides for every lesson</li>
+            <li>Record your screen, voice and camera from the browser</li>
+            <li>Videos are saved to your own computer</li>
+            <li>A PDF handout for every lesson</li>
+          </ul>
+          <a class="btn ghost" href="/?class=c02&teach">Open Teaching mode</a>
+        </div>
+        <img id="teachPicture" alt="" loading="lazy" />
+      </div>
+    </section>
+
+    <section class="band solid">
+      <div class="wrap">
+        <h2 class="big">Ready to light your first LED?</h2>
+        <p>31 lessons, a simulator and a handout for every one.</p>
+        <a class="btn white" href="/learn.html">Start the course</a>
+      </div>
+    </section>
+
+    <section class="band white">
+      <div class="wrap narrow">
+        <h2 class="big">Questions</h2>
+        <details open><summary>Do I need an Arduino board?</summary><p>No. You can do every lesson in the simulator. The same circuits and code are a good start for a real board.</p></details>
+        <details><summary>Do I need to install anything?</summary><p>No. Everything runs in your web browser.</p></details>
+        <details><summary>Do I need an account?</summary><p>Yes. The lessons and the simulator open after you sign in with Google, and your progress is saved on any device. <a href="/learn.html#/privacy">Privacy notice</a></p></details>
+        <details><summary>Does it work on a phone?</summary><p>You can learn on a phone. A computer is more comfortable for wiring, and recording needs a computer.</p></details>
+      </div>
+    </section>
+    <footer><span data-name></span> · <span data-line></span></footer>
+    <script type="module" src="/src/lms/home.js"></script>
+  </body>
+</html>

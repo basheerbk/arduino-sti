@@ -1,0 +1,353 @@
+// The course site: a list of lessons, and a page for each with its video, notes, simulator link,
+// handout and quiz. Progress is kept in this browser only; there are no accounts.
+import { MODULE_1 } from '../course/module-1.js';
+import { MORE } from '../course/more-lessons.js';
+import { cards } from '../course/blocks.js';
+import { h } from '../ui/dialogs.js';
+import { VIDEOS, QUIZZES } from './videos.js';
+import { BRAND } from './brand.js';
+import * as cloud from './account.js';
+import { authPage, welcomePage, privacyPage, goOn } from './auth-pages.js';
+import { icon } from '../ui/icons.js';
+
+const LESSONS = Object.entries({ ...MORE, ...MODULE_1 })
+  .map(([id, l]) => ({ id, module: 'Module 1', ...l }))
+  .sort((a, b) => a.number - b.number);
+
+const KEY = 'uno-course-progress';
+let progress = {};
+try {
+  progress = JSON.parse(localStorage.getItem(KEY)) ?? {};
+} catch {
+  // A damaged or blocked store: start fresh.
+}
+const save = () => {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(progress));
+    cloud.push(progress);
+  } catch {
+    // Private windows can refuse; the page still works.
+  }
+};
+const of = (id) => (progress[id] ??= {});
+
+const app = document.getElementById('app');
+const glyph = (name, size = 18) => rich('span', icon(name, size));
+document.querySelector('.brand b').textContent = BRAND.name;
+document.querySelector('.brand small').textContent = BRAND.line;
+/** Each module has its own colour, used on its cover, ring and lesson numbers. */
+const COLOURS = ['#0d9488', '#2563eb', '#7c3aed', '#db2777', '#ea8a0c', '#16803c'];
+const colour = (m) => COLOURS[MODULES.indexOf(m) % COLOURS.length];
+const tint = (el, m) => {
+  el.style.setProperty('--m', colour(m));
+  return el;
+};
+const ring = (list) => {
+  const share = Math.round((doneCount(list) / list.length) * 100);
+  const r = h('span', 'ring', h('i', null, `${share}%`));
+  r.style.setProperty('--p', `${share}%`);
+  return r;
+};
+const pad = (n) => String(n).padStart(2, '0');
+const clock = (s) => `${Math.floor(s / 60)}:${pad(Math.floor(s % 60))}`;
+/** Lesson text holds a little markup such as <b>; it is ours, never typed by a visitor. */
+const rich = (tag, html) => Object.assign(document.createElement(tag), { innerHTML: html });
+const link = (cls, href, ...kids) => Object.assign(h('a', cls, ...kids), { href });
+
+const picture = (l) => Object.assign(h('img'), { src: `/course/${l.id}/circuit.png`, alt: '', loading: 'lazy' });
+const MODULES = [...new Set(LESSONS.map((l) => l.module))];
+const inModule = (m) => LESSONS.filter((l) => l.module === m);
+const doneCount = (list) => list.filter((l) => progress[l.id]?.done).length;
+const meter = (list) => {
+  const bar = h('span', 'bar', h('i'));
+  bar.firstChild.style.width = `${(doneCount(list) / list.length) * 100}%`;
+  return bar;
+};
+
+/** Where "Continue" goes: the lesson left open, or the next one after it that isn't done. */
+function nextLesson() {
+  const from = Math.max(0, LESSONS.findIndex((l) => l.id === progress.last));
+  return [...LESSONS.slice(from), ...LESSONS.slice(0, from)].find((l) => !progress[l.id]?.done) ?? LESSONS[0];
+}
+
+let openModule = null; // the module shown open on the course page
+
+function home() {
+  const done = doneCount(LESSONS);
+  const next = nextLesson();
+  openModule ??= next.module;
+  const card = (l) =>
+    link(
+      `card ${progress[l.id]?.done ? 'done' : ''}`,
+      `#/${l.id}`,
+      h('span', 'thumb', picture(l), VIDEOS[l.id] ? h('span', 'tag', '▶ Video') : null),
+      h('span', 'num', progress[l.id]?.done ? '✓' : String(l.number)),
+      h('b', null, l.headline),
+      h('span', 'muted', l.lead),
+    );
+  const groups = MODULES.map((m) => {
+    const list = inModule(m);
+    const box = h(
+      'details',
+      'module',
+      h('summary', null, h('span', 'badge', glyph('chip', 22)), h('span', 'title', h('h2', null, m), h('span', 'muted', `${list.length} lesson${list.length > 1 ? 's' : ''} · ${doneCount(list)} done`)), ring(list)),
+      h('div', 'grid', ...list.map(card)),
+    );
+    tint(box, m);
+    box.open = m === openModule;
+    // One module open at a time.
+    box.addEventListener('toggle', () => {
+      if (!box.open) return;
+      openModule = m;
+      for (const other of app.querySelectorAll('details.module')) if (other !== box) other.open = false;
+    });
+    return box;
+  });
+  app.className = '';
+  const videos = Object.keys(VIDEOS).length;
+  const fact = (value, label) => h('span', 'fact', h('b', null, String(value)), label);
+  const go = link('btn accent', `#/${next.id}`, glyph('play', 16), `${done || progress.last ? 'Continue' : 'Start'}: Lesson ${next.number} · ${next.headline}`);
+  app.replaceChildren(
+    h(
+      'section',
+      'hero',
+      h(
+        'div',
+        null,
+        h('p', 'eyebrow', 'Arduino electronics course'),
+        h('h1', null, 'Build it. Code it. ', h('em', null, 'See it work.')),
+        h('p', 'sub', 'Watch a short lesson, build the circuit in your browser, then check what you learned.'),
+        go,
+        h('div', 'facts', fact(LESSONS.length, 'lessons'), fact(MODULES.length, 'modules'), fact(videos, videos === 1 ? 'video' : 'videos'), fact(`${done}/${LESSONS.length}`, 'done')),
+      ),
+      h('div', 'showcase', picture(next), h('span', null, `Up next · Lesson ${next.number}`)),
+    ),
+    h('h2', 'section-title', 'Your path'),
+    ...groups,
+  );
+}
+
+function player(lesson) {
+  const info = VIDEOS[lesson.id];
+  if (!info) return h('figure', 'no-video', picture(lesson), h('figcaption', null, 'The circuit you will build. The video is coming soon.'));
+  const video = Object.assign(h('video'), { src: info.src, controls: true, preload: 'metadata', playsInline: true });
+  // A branded cover over the video until it first plays.
+  const cover = h('button', 'poster', h('span', 'words', h('small', null, `Lesson ${lesson.number} · Video`), h('b', null, lesson.headline)), picture(lesson), h('span', 'play', glyph('play', 30)));
+  cover.setAttribute('aria-label', `Play the video: ${lesson.headline}`);
+  cover.onclick = () => video.play().catch(() => {});
+  video.addEventListener('play', () => cover.remove());
+  const state = of(lesson.id);
+  let saved = 0;
+  video.addEventListener('loadedmetadata', () => {
+    if (state.at > 5 && state.at < video.duration - 15) video.currentTime = state.at;
+  });
+  const chips = info.chapters.map(([at, name]) => {
+    const b = h('button', 'chip', h('span', null, clock(at)), ` ${name}`);
+    b.onclick = () => {
+      video.currentTime = at;
+      video.play().catch(() => {});
+    };
+    return b;
+  });
+  video.addEventListener('timeupdate', () => {
+    const now = info.chapters.reduce((k, [at], i) => (video.currentTime >= at - 0.5 ? i : k), 0);
+    chips.forEach((c, i) => c.classList.toggle('now', i === now));
+    if (Math.abs(video.currentTime - saved) > 4) {
+      saved = state.at = video.currentTime;
+      state.ts = Date.now();
+      save();
+    }
+  });
+  const box = h('div', 'video', h('div', 'stage', video, cover), h('div', 'chips', ...chips));
+  video.addEventListener('error', () => box.replaceChildren(h('div', 'no-video', h('b', null, 'This video is not on the website yet.'), h('span', null, 'You can still build it in the simulator and read the handout.'))));
+  return box;
+}
+
+function quiz(lesson) {
+  const marked = QUIZZES[lesson.id];
+  if (!marked) return h('section', 'panel', h('h2', null, 'Check yourself'), h('ol', null, ...lesson.quiz.map((q) => h('li', null, q))), h('p', 'muted', 'Answer in your notebook.'));
+  const state = of(lesson.id);
+  const result = h('p', 'result');
+  const groups = marked.map(([question, choices], q) =>
+    h('fieldset', null, h('legend', null, `${q + 1}. ${question}`), ...choices.map((text, c) => {
+      const input = Object.assign(h('input'), { type: 'radio', name: `q${q}`, value: c });
+      return h('label', null, input, ` ${text}`);
+    })),
+  );
+  const check = h('button', 'btn', 'Check answers');
+  check.onclick = () => {
+    let right = 0;
+    let answered = 0;
+    groups.forEach((g, q) => {
+      const picked = g.querySelector('input:checked');
+      if (!picked) return;
+      answered++;
+      const ok = Number(picked.value) === marked[q][2];
+      right += ok;
+      g.className = ok ? 'right' : 'wrong';
+    });
+    if (answered < marked.length) return (result.textContent = 'Answer every question first.');
+    state.score = Math.max(state.score ?? 0, right);
+    state.ts = Date.now();
+    save();
+    result.textContent = right === marked.length ? `All ${right} correct. Well done!` : `${right} of ${marked.length} correct. Try the red ones again.`;
+  };
+  if (state.score != null) result.textContent = `Your best score: ${state.score} of ${marked.length}`;
+  return h('section', 'panel', h('h2', null, 'Quiz'), ...groups, check, result);
+}
+
+/** The list beside the lesson on wide screens: this module's lessons, and the other modules. */
+function sidebar(lesson) {
+  const list = inModule(lesson.module);
+  return tint(h(
+    'aside',
+    'side',
+    link('back', '#/', '‹ All lessons'),
+    h('h3', null, lesson.module),
+    h('span', 'muted', `${doneCount(list)} of ${list.length} done`),
+    meter(list),
+    h('nav', null, ...list.map((l) =>
+      link(
+        `row ${l === lesson ? 'here' : ''} ${progress[l.id]?.done ? 'done' : ''}`,
+        `#/${l.id}`,
+        h('span', 'num', progress[l.id]?.done ? '✓' : String(l.number)),
+        h('span', null, l.headline),
+      ),
+    )),
+  ), lesson.module);
+}
+
+/** Notes, Quiz and Challenge share one space. */
+function tabs(pages) {
+  const buttons = pages.map(([name], i) => {
+    const b = h('button', 'tab', name);
+    b.setAttribute('role', 'tab');
+    b.onclick = () => show(i);
+    return b;
+  });
+  const bodies = pages.map(([, body]) => h('div', 'tabpage', body));
+  function show(n) {
+    buttons.forEach((b, i) => b.setAttribute('aria-selected', String(i === n)));
+    bodies.forEach((b, i) => (b.hidden = i !== n));
+  }
+  const bar = h('div', 'tabs', ...buttons);
+  bar.setAttribute('role', 'tablist');
+  show(0);
+  return h('div', null, bar, ...bodies);
+}
+
+function lessonPage(lesson) {
+  progress.last = lesson.id;
+  save();
+  const state = of(lesson.id);
+  const i = LESSONS.indexOf(lesson);
+  const mark = h('button', 'btn');
+  const paint = () => {
+    mark.replaceChildren(glyph('check'), state.done ? 'Done' : 'Mark as done');
+    mark.classList.toggle('ok', !!state.done);
+  };
+  mark.onclick = () => {
+    state.done = !state.done;
+    state.ts = Date.now();
+    save();
+    paint();
+    app.querySelector('.side').replaceWith(sidebar(lesson));
+  };
+  paint();
+  const list = (title, items, tag = 'ul') => h('section', 'panel', h('h2', null, title), h(tag, null, ...items.map((t) => rich('li', t))));
+  const handout = link('btn ghost', `/handouts/lesson-${pad(lesson.number)}.pdf`, glyph('download'), 'Handout (PDF)');
+  handout.target = '_blank';
+  const challenge = h('div', 'levels', ...['Easy', 'Medium', 'Hard'].map((name, k) => h('section', `panel ${name.toLowerCase()}`, h('h2', null, name), h('p', null, lesson.challenge[k]))));
+  app.className = 'lesson';
+  tint(app, lesson.module);
+  app.replaceChildren(
+    sidebar(lesson),
+    h(
+      'article',
+      null,
+      link('back only-narrow', '#/', '‹ All lessons'),
+      h('p', 'eyebrow', `${lesson.module} · Lesson ${lesson.number}`),
+      h('h1', null, lesson.headline),
+      h('p', 'lead', lesson.lead),
+      player(lesson),
+      h('div', 'actions', link('btn', `/?class=${lesson.id}`, glyph('chip'), 'Build it in the simulator'), handout, mark),
+      tabs([
+        ['Notes', h('div', 'columns', list('You will learn to', lesson.goals), list('You need', (lesson.parts ?? cards(lesson)).map((p) => p[1])))],
+        ['Quiz', quiz(lesson)],
+        ['Challenge', challenge],
+      ]),
+      h('div', 'actions between', i > 0 ? link('btn ghost', `#/${LESSONS[i - 1].id}`, '‹ Previous') : h('span'), i < LESSONS.length - 1 ? link('btn ghost', `#/${LESSONS[i + 1].id}`, 'Next lesson ›') : h('span')),
+    ),
+  );
+}
+
+/** Every lesson asks for sign-in once accounts are switched on.
+    This is a friendly gate, not protection: the lesson files are still public. */
+const locked = () => cloud.enabled && !(cloud.account.user && cloud.account.ready);
+
+async function teacherPage() {
+  app.className = '';
+  app.replaceChildren(h('h1', null, 'Class progress'), h('p', 'muted', 'Loading…'));
+  try {
+    const people = await cloud.everyone();
+    const row = (cells, tag = 'td') => h('tr', null, ...cells.map((c) => h(tag, null, c)));
+    app.replaceChildren(
+      link('back', '#/', '‹ All lessons'),
+      h('h1', null, 'Class progress'),
+      people.length
+        ? h('div', 'panel', h('table', null, row(['Learner', 'Lessons done', 'Latest'], 'th'), ...people.map((p) => row([p.name, `${p.done.length} of ${LESSONS.length}`, LESSONS.filter((l) => p.done.includes(l.id)).at(-1)?.headline ?? '–']))))
+        : h('p', 'lead', 'Nobody has signed in and added a name yet.'),
+    );
+  } catch (e) {
+    app.replaceChildren(h('h1', null, 'Class progress'), h('p', 'lead', `Could not load: ${e.message}`));
+  }
+}
+
+/** The header's sign-in button, or the child's name, Teacher and Sign out. */
+function accountBar() {
+  const box = document.getElementById('account');
+  if (!cloud.enabled) return;
+  const button = (label, onclick) => Object.assign(h('button', 'btn ghost', label), { onclick });
+  const { user, childName, teacher } = cloud.account;
+  if (!user) return box.replaceChildren(link('btn accent', '#/signin', 'Sign in'));
+  box.replaceChildren(link('btn ghost', '#/welcome', childName || 'Add your name'), ...(teacher ? [link('btn ghost', '#/teacher', 'Teacher')] : []), button('Sign out', () => cloud.signOut(KEY)));
+}
+
+function route() {
+  const lesson = LESSONS.find((l) => `#/${l.id}` === location.hash);
+  document.title = lesson ? `${lesson.headline} · ${BRAND.name}` : `${BRAND.name} · ${BRAND.line}`;
+  const at = location.hash;
+  const { user } = cloud.account;
+  if (/^#\/(signin|login|signup)$/.test(at) && cloud.enabled && !user) authPage(app);
+  else if (at === '#/welcome' && user) welcomePage(app, accountBar);
+  else if (at === '#/privacy') privacyPage(app);
+  else if (at === '#/teacher' && cloud.account.teacher) teacherPage();
+  else if (lesson && locked()) {
+    if (!user) authPage(app, lesson);
+    else {
+      sessionStorage.setItem('after-login', at);
+      welcomePage(app, accountBar);
+    }
+  }
+  else if (lesson) lessonPage(lesson);
+  else home();
+  scrollTo(0, 0);
+}
+addEventListener('hashchange', route);
+route();
+cloud
+  .start((rows) => {
+    progress = cloud.merge(progress, rows);
+    if (cloud.account.user) save();
+    accountBar();
+    const { user, ready } = cloud.account;
+    const waiting = sessionStorage.getItem('after-login');
+    // Not set up yet: that comes first. Already set up: carry on to where they were heading.
+    if (user && !ready) {
+      if (!waiting && /^#\/c\d\d$/.test(location.hash)) sessionStorage.setItem('after-login', location.hash);
+      location.hash = '#/welcome';
+    }
+    else if (user && waiting) goOn();
+    route();
+  })
+  .catch((e) => console.warn('Sign-in is unavailable:', e.message));

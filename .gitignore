@@ -7,3 +7,5 @@ dist/
 Thumbs.db
 simulator-screens/
 part-svgs/
+# Demo videos stay on this computer until a place to host them is chosen
+public/demo/
