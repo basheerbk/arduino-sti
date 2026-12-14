@@ -1,0 +1,24 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "redirects": [
+    {
+      "source": "/",
+      "has": [{ "type": "host", "value": "teach.makershop.in" }, { "type": "query", "key": "practice" }],
+      "destination": "https://makershop.in/",
+      "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [{ "type": "host", "value": "teach.makershop.in" }],
+      "missing": [{ "type": "query", "key": "teach" }],
+      "destination": "/teach/",
+      "permanent": false
+    },
+    {
+      "source": "/:page(home|learn|course).html",
+      "has": [{ "type": "host", "value": "teach.makershop.in" }],
+      "destination": "https://makershop.in/:page.html",
+      "permanent": false
+    }
+  ]
+}

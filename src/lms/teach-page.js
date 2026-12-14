@@ -11,7 +11,9 @@ if (!new URLSearchParams(location.search).has('lessons')) {
   location.replace(`/?class=${lessons.some((l) => l.id === last) ? last : 'c01'}&teach`);
 } else {
   setUpHeader('Teacher');
-  if (!localStorage.getItem(SETUP_KEY) || localStorage.getItem(TEACHER_KEY) === '0') for (const a of document.querySelectorAll('[href$="#/teacher"]')) a.remove();
+  // teach.makershop.in (see vercel.json) sends these links to the main address, where the teacher signs in.
+  const learner = !localStorage.getItem(SETUP_KEY) || localStorage.getItem(TEACHER_KEY) === '0';
+  if (learner && !location.hostname.startsWith('teach.')) for (const a of document.querySelectorAll('[href$="#/teacher"]')) a.remove();
   const link = (href, text) => Object.assign(h('a', null, text), { href });
   document.getElementById('units').append(
     ...modules.map((m, i) => {
