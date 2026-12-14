@@ -511,7 +511,8 @@ function chooseBoard() {
 $('shareProject').addEventListener('click', async () => {
   let url;
   try {
-    url = `${location.origin}${location.pathname}#p=${await encodeProject(currentProject())}`;
+    // Shared from the teachers' address, it should still open on the learners' one.
+    url = `${location.origin.replace('://teach.', '://')}${location.pathname}#p=${await encodeProject(currentProject())}`;
   } catch {
     return toast('Sharing needs a newer browser', 'error');
   }

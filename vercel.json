@@ -3,14 +3,12 @@
   "redirects": [
     {
       "source": "/",
-      "has": [{ "type": "host", "value": "teach.makershop.in" }, { "type": "query", "key": "practice" }],
-      "destination": "https://makershop.in/",
-      "permanent": false
-    },
-    {
-      "source": "/",
       "has": [{ "type": "host", "value": "teach.makershop.in" }],
-      "missing": [{ "type": "query", "key": "teach" }],
+      "missing": [
+        { "type": "query", "key": "class" },
+        { "type": "query", "key": "practice" },
+        { "type": "query", "key": "start" }
+      ],
       "destination": "/teach/",
       "permanent": false
     },

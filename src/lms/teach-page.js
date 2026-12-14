@@ -1,21 +1,64 @@
-// The teacher's own link. /teach goes straight to the teaching window (slides, circuit, code and
-// recording) with the lesson taught last; /teach/?lessons is the list to pick another one from.
-// Open to anyone who has the address, for now; class progress still needs a teacher's account.
-import { SETUP_KEY, TEACHER_KEY, LAST_TAUGHT_KEY } from './config.js';
+// The teachers' page: /teach, and the front page of teach.makershop.in (see vercel.json).
+// First the login, with an email and password given out in Supabase; then the lessons and class progress.
+// gate.js sends anyone who opens the teaching window without logging in back here.
+import { PROGRESS_KEY, TEACHER_KEY, LAST_TAUGHT_KEY } from './config.js';
 import { h } from '../ui/dialogs.js';
-import { lessons, modules, ABOUT, TINTS, setUpHeader } from './site.js';
+import * as cloud from './account.js';
+import { classProgress } from './class-progress.js';
+import { lessons, modules, ABOUT, TINTS } from './site.js';
+import { BRAND } from './brand.js';
 import { VIDEOS } from './videos.js';
 
-if (!new URLSearchParams(location.search).has('lessons')) {
-  const last = localStorage.getItem(LAST_TAUGHT_KEY);
-  location.replace(`/?class=${lessons.some((l) => l.id === last) ? last : 'c01'}&teach`);
-} else {
-  setUpHeader('Teacher');
-  // teach.makershop.in (see vercel.json) sends these links to the main address, where the teacher signs in.
-  const learner = !localStorage.getItem(SETUP_KEY) || localStorage.getItem(TEACHER_KEY) === '0';
-  if (learner && !location.hostname.startsWith('teach.')) for (const a of document.querySelectorAll('[href$="#/teacher"]')) a.remove();
+const $ = (id) => document.getElementById(id);
+for (const e of document.querySelectorAll('[data-name]')) e.textContent = BRAND.name;
+if (location.hostname === 'teach.makershop.in') history.replaceState(null, '', `/${location.hash}`);
+
+// ---------------------------------------------------------------- Login
+
+const form = document.querySelector('.login-card');
+const { email, password } = form.elements;
+const send = form.querySelector('.btn');
+const problem = form.querySelector('.problem');
+$('show').onchange = (e) => (password.type = e.target.checked ? 'text' : 'password');
+
+const WHY = {
+  invalid_credentials: 'The email or password is wrong.',
+  email_not_confirmed: 'This account is not confirmed yet. Confirm it in Supabase.',
+  over_request_rate_limit: 'Too many tries. Wait a few minutes, then try again.',
+};
+
+form.onsubmit = async (e) => {
+  e.preventDefault();
+  send.disabled = true;
+  send.textContent = 'Logging in…';
+  problem.textContent = '';
+  try {
+    if (await cloud.teacherSignIn(email.value.trim(), password.value)) {
+      localStorage.setItem(TEACHER_KEY, '1');
+      return location.reload();
+    }
+    problem.textContent = 'This account is not a teacher account.';
+  } catch (err) {
+    problem.textContent = WHY[err.code] ?? 'Could not log in. Check your internet connection and try again.';
+  }
+  send.disabled = false;
+  send.textContent = 'Log in';
+};
+
+// ---------------------------------------------------------------- Lessons and class progress
+
+function showDesk() {
+  const last = lessons.find((l) => l.id === localStorage.getItem(LAST_TAUGHT_KEY));
+  if (last) {
+    $('go').href = `/?class=${last.id}&teach`;
+    $('go').textContent = `Continue Lesson ${last.number} →`;
+  }
+  const filmed = lessons.filter((l) => VIDEOS[l.id]).length;
+  $('count').textContent = `${filmed} of ${lessons.length} lessons ${filmed === 1 ? 'has' : 'have'} a video.`;
+  $('logout').onclick = () => cloud.signOut(PROGRESS_KEY);
+
   const link = (href, text) => Object.assign(h('a', null, text), { href });
-  document.getElementById('units').append(
+  $('units').append(
     ...modules.map((m, i) => {
       const unit = h(
         'section',
@@ -40,5 +83,25 @@ if (!new URLSearchParams(location.search).has('lessons')) {
       return unit;
     }),
   );
-  document.body.hidden = false;
+  $('desk').hidden = false;
+  // The page was empty until now, so a link to a part of it has to be followed again.
+  if (location.hash.length > 1) $(location.hash.slice(1))?.scrollIntoView();
+
+  cloud.everyone().then(
+    (people) => $('people').replaceChildren(classProgress(people, lessons)),
+    (err) => $('people').replaceChildren(h('p', 'lead mid', `Could not load: ${err.message}`)),
+  );
 }
+
+cloud.start(() => {}).then(
+  () => {
+    if (cloud.account.teacher) return showDesk();
+    $('login').hidden = false;
+    email.focus();
+  },
+  () => {
+    $('login').hidden = false;
+    problem.textContent = 'Could not connect. Check your internet connection, then open this page again.';
+    send.disabled = true;
+  },
+);

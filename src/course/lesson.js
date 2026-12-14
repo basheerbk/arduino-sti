@@ -104,7 +104,7 @@ export async function startLesson(app) {
   document.body.classList.add('lesson-mode');
   if (teaching) {
     document.body.classList.add('teach', 'caption');
-    localStorage.setItem(LAST_TAUGHT_KEY, lessonId); // /teach opens it again
+    localStorage.setItem(LAST_TAUGHT_KEY, lessonId); // /teach offers it again
   }
   document.getElementById('layout').classList.remove('code-hidden');
   document.title = `Class ${lesson.number}: ${lesson.title}`;
@@ -412,7 +412,7 @@ export async function startLesson(app) {
       air('■', 'Stop', () => recorder.toggleRecord()),
       recorder.camButton,
       recorder.recButton,
-      button('btn small', 'Lessons', () => (location.href = '/teach/?lessons')),
+      button('btn small', 'Lessons', () => (location.href = '/teach/#lessons')),
       moreButton,
       more,
     );

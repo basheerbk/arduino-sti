@@ -91,6 +91,15 @@ export async function buy(name) {
 export const signIn = () =>
   db.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: `${location.origin}/learn.html` } });
 
+/** Teachers sign in with the email and password their account was given in Supabase.
+    Resolves false, and signs out again, if the account is not on the teacher list. */
+export async function teacherSignIn(email, password) {
+  const { user } = check(await db.auth.signInWithPassword({ email, password }));
+  if (check(await db.from('teachers').select('user_id').eq('user_id', user.id).maybeSingle())) return true;
+  await db.auth.signOut({ scope: 'local' });
+  return false;
+}
+
 /** Signs out and forgets the progress on this computer, so the next person starts clean.
     If the latest progress cannot be saved, nothing is deleted unless the person says so. */
 export async function signOut(key) {

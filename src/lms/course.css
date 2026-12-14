@@ -40,6 +40,19 @@
 .unit summary span { font-weight: 400; font-size: 14px; color: var(--soft); }
 .unit summary b { display: block; font-size: 16px; color: var(--ink); }
 .unit .inside { padding: 0 18px 16px 66px; }
+.login { max-width: none; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 24px 16px; background: linear-gradient(#fff, var(--tint)); }
+.login[hidden] { display: none; }
+.login-card { width: min(100%, 420px); padding: 34px 32px 28px; border: 1px solid var(--line); border-radius: 26px; background: #fff; box-shadow: var(--lift); }
+.login-brand { display: flex; align-items: center; gap: 14px; font-size: 24px; letter-spacing: -.02em; }
+.login-brand img { border-radius: 14px; }
+.login-card h1 { margin: 24px 0 18px; font-size: 30px; letter-spacing: -.03em; }
+.login-card label { display: block; margin: 0; padding: 0; border: 0; background: none; font-size: 15px; font-weight: 700; }
+.login-card .field { text-align: left; font-weight: 400; }
+.login-card .show { display: flex; align-items: center; gap: 8px; font-weight: 400; color: var(--soft); }
+.login-card .problem { min-height: 1.5em; margin: 12px 0; }
+.landing .who #logout { color: var(--ink); border-color: #c5d6d4; }
+.login-card .btn { width: 100%; justify-content: center; }
+.login-card .muted { margin: 16px 0 0; font-size: 13px; }
 .teach-row { display: flex; align-items: center; gap: 14px; margin-top: 8px; padding: 12px 18px; border: 1px solid var(--line); border-radius: 16px; background: #fff; font-size: 14px; color: var(--soft); }
 .teach-row i { flex: none; width: 34px; height: 34px; border-radius: 10px; display: grid; place-content: center; font-style: normal; font-weight: 700; color: #fff; background: var(--m); }
 .teach-row span { flex: 1; }

@@ -5,31 +5,53 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="noindex" />
     <meta name="theme-color" content="#0B3B40" />
-    <title>Teacher · MakerShop</title>
+    <title>Teach · MakerShop</title>
     <link rel="icon" href="/brand/mark.svg" />
     <link rel="stylesheet" href="/src/lms/lms.css" />
     <link rel="stylesheet" href="/src/lms/home.css" />
     <link rel="stylesheet" href="/src/lms/course.css" />
   </head>
-  <!-- Shown by teach-page.js when the list is wanted. Nothing on the public pages links here. -->
-  <body class="landing" hidden>
-    <header class="top">
-      <a class="brand" href="/home.html"><img src="/brand/mark.svg" alt="" width="40" height="40" /><span><b data-name></b><small>Teacher</small></span></a>
-      <nav class="pill">
-        <a href="/learn.html#/teacher">Class progress</a>
-        <a href="/?practice">Simulator</a>
-      </nav>
-      <span class="who"><a class="btn accent" href="/learn.html">My course</a></span>
-    </header>
+  <!-- The front page of teach.makershop.in: the teachers' login, then their lessons. teach-page.js shows one of the two. -->
+  <body class="landing">
+    <main id="login" class="login" hidden>
+      <form class="login-card">
+        <span class="login-brand"><img src="/brand/mark.svg" alt="" width="56" height="56" /><b data-name></b></span>
+        <h1>Teacher login</h1>
+        <label>Email<input class="field" type="email" name="email" autocomplete="username" required /></label>
+        <label>Password<input class="field" type="password" name="password" autocomplete="current-password" required /></label>
+        <label class="show"><input type="checkbox" id="show" /> Show password</label>
+        <p class="problem" role="alert"></p>
+        <button class="btn accent">Log in</button>
+        <p class="muted">No account, or forgot your password? Ask the person who runs MakerShop.</p>
+      </form>
+      <a class="muted" href="/home.html">Go to the learner site</a>
+    </main>
 
-    <section class="band white">
-      <div class="wrap narrow">
-        <h1 class="big">Teaching <em>mode</em></h1>
-        <p class="lead mid">Choose a lesson to present the slides, show the circuit and record your video. Use a computer.</p>
-        <p class="mid"><a class="btn ghost" href="/learn.html#/teacher">Class progress</a></p>
-        <div id="units"></div>
-      </div>
-    </section>
+    <div id="desk" hidden>
+      <header class="top">
+        <a class="brand" href="/teach/"><img src="/brand/mark.svg" alt="" width="40" height="40" /><span><b data-name></b><small>Teacher</small></span></a>
+        <nav class="pill">
+          <a href="#lessons">Lessons</a>
+          <a href="#progress">Class progress</a>
+          <a href="/?practice">Simulator</a>
+        </nav>
+        <span class="who"><button class="btn ghost" id="logout">Log out</button></span>
+      </header>
+      <section class="band white" id="lessons">
+        <div class="wrap narrow">
+          <h1 class="big">Your <em>lessons</em></h1>
+          <p class="lead mid" id="count"></p>
+          <p class="mid"><a class="btn accent" id="go" href="/?class=c01&amp;teach">Start with Lesson 1 →</a></p>
+          <div id="units"></div>
+        </div>
+      </section>
+      <section class="band" id="progress">
+        <div class="wrap narrow">
+          <h2 class="big">Class <em>progress</em></h2>
+          <div id="people"><p class="lead mid">Loading…</p></div>
+        </div>
+      </section>
+    </div>
     <script type="module" src="/src/lms/teach-page.js"></script>
   </body>
 </html>

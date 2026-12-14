@@ -7,6 +7,8 @@ import { h } from '../ui/dialogs.js';
 import { VIDEOS, QUIZZES } from './videos.js';
 import { BRAND } from './brand.js';
 import * as cloud from './account.js';
+import { classProgress } from './class-progress.js';
+import { PROGRESS_KEY } from './config.js';
 import { authPage, welcomePage, privacyPage, payPage, goOn } from './auth-pages.js';
 import { icon } from '../ui/icons.js';
 
@@ -14,16 +16,15 @@ const LESSONS = Object.entries({ ...MORE, ...MODULE_1 })
   .map(([id, l]) => ({ id, module: 'Module 1', ...l }))
   .sort((a, b) => a.number - b.number);
 
-const KEY = 'uno-course-progress';
 let progress = {};
 try {
-  progress = JSON.parse(localStorage.getItem(KEY)) ?? {};
+  progress = JSON.parse(localStorage.getItem(PROGRESS_KEY)) ?? {};
 } catch {
   // A damaged or blocked store: start fresh.
 }
 const save = () => {
   try {
-    localStorage.setItem(KEY, JSON.stringify(progress));
+    localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress));
     cloud.push(progress);
   } catch {
     // Private windows can refuse; the page still works.
@@ -292,13 +293,10 @@ async function teacherPage() {
   app.replaceChildren(h('h1', null, 'Class progress'), h('p', 'muted', 'Loading…'));
   try {
     const people = await cloud.everyone();
-    const row = (cells, tag = 'td') => h('tr', null, ...cells.map((c) => h(tag, null, c)));
     app.replaceChildren(
       link('back', '#/', '‹ All lessons'),
       h('h1', null, 'Class progress'),
-      people.length
-        ? h('div', 'panel', h('table', null, row(['Learner', 'Lessons done', 'Latest'], 'th'), ...people.map((p) => row([p.name, `${p.done.length} of ${LESSONS.length}`, LESSONS.filter((l) => p.done.includes(l.id)).at(-1)?.headline ?? '–']))))
-        : h('p', 'lead', 'Nobody has signed in and added a name yet.'),
+      classProgress(people, LESSONS),
     );
   } catch (e) {
     app.replaceChildren(h('h1', null, 'Class progress'), h('p', 'lead', `Could not load: ${e.message}`));
@@ -312,7 +310,7 @@ function accountBar() {
   const button = (label, onclick) => Object.assign(h('button', 'btn ghost', label), { onclick });
   const { user, childName } = cloud.account;
   if (!user) return box.replaceChildren(link('btn accent', '#/signin', 'Sign in'));
-  box.replaceChildren(link('btn ghost', '#/welcome', childName || 'Add your name'), button('Sign out', () => cloud.signOut(KEY)));
+  box.replaceChildren(link('btn ghost', '#/welcome', childName || 'Add your name'), button('Sign out', () => cloud.signOut(PROGRESS_KEY)));
 }
 
 function route() {
