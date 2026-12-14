@@ -93,7 +93,6 @@ em { font-style: normal; color: var(--teal); }
 .narrow details { margin-top: 12px; padding: 16px 20px; border: 1px solid var(--line); border-radius: 16px; }
 .narrow summary { font-weight: 700; cursor: pointer; }
 .narrow p { margin: 8px 0 0; color: var(--soft); }
-footer { padding: 28px; text-align: center; font-size: 13px; color: #9fd8d2; background: var(--deep); }
 
 @media (max-width: 900px) {
   .split, .two { grid-template-columns: minmax(0, 1fr); }

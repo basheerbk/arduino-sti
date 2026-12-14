@@ -1,0 +1,75 @@
+<!--
+title: Ultrasonic sensor with Arduino in Malayalam: measure distance
+heading: Ultrasonic sensor ഉപയോഗിച്ച് ദൂരം അളക്കാം
+description: How the HC-SR04 ultrasonic sensor measures distance, with Arduino wiring and code explained in simple Malayalam.
+picture: /course/c15/circuit.png
+alt: HC-SR04 ultrasonic sensor on a breadboard, connected to an Arduino Uno, with an LCD showing the distance
+lesson: c15
+status: live
+author: MakerShop
+date: 2026-12-14
+-->
+<p>Car പുറകോട്ട് എടുക്കുമ്പോൾ തടസ്സം അടുത്തുണ്ടെങ്കിൽ ബീപ് ശബ്ദം കേട്ടിട്ടില്ലേ? തൊടാതെ തന്നെ ദൂരം അറിയാൻ പല വണ്ടികളും ഉപയോഗിക്കുന്നത് ultrasonic sensor ആണ്. Arduino ഉപയോഗിച്ച് അതേ കാര്യം നമുക്കും ചെയ്യാം.</p>
+
+<h2>Sensor എങ്ങനെ ദൂരം അറിയുന്നു?</h2>
+<p>ഒരു മലയുടെ മുന്നിൽ നിന്ന് ഉറക്കെ വിളിച്ചാൽ ശബ്ദം തട്ടി തിരിച്ചു വരും. മല ദൂരെയാണെങ്കിൽ തിരിച്ചെത്താൻ കൂടുതൽ സമയം എടുക്കും. HC-SR04 sensor ചെയ്യുന്നതും ഇതു തന്നെയാണ്. പക്ഷേ നമുക്ക് കേൾക്കാൻ പറ്റാത്ത ശബ്ദമാണ് അത് ഉപയോഗിക്കുന്നത്.</p>
+<ol>
+  <li><b>Trig</b> pin-ൽ ചെറിയൊരു signal കൊടുക്കുമ്പോൾ sensor ശബ്ദം അയക്കുന്നു.</li>
+  <li>ശബ്ദം മുന്നിലുള്ള വസ്തുവിൽ തട്ടി തിരിച്ചു വരുന്നു.</li>
+  <li>അതിന് എടുത്ത സമയം <b>Echo</b> pin അറിയിക്കുന്നു.</li>
+</ol>
+
+<h2>ദൂരം കണക്കാക്കുന്നത്</h2>
+<p>ശബ്ദം ഒരു microsecond-ൽ ഏകദേശം 0.0343 cm സഞ്ചരിക്കും. അതുകൊണ്ട്:</p>
+<p><b>ദൂരം (cm) = സമയം (µs) × 0.0343 ÷ 2</b></p>
+<p>എന്തിനാണ് 2 കൊണ്ട് ഹരിക്കുന്നത്? ശബ്ദം അങ്ങോട്ടും ഇങ്ങോട്ടും പോകുന്നുണ്ട്. നമുക്ക് വേണ്ടത് ഒരു വശത്തേക്കുള്ള ദൂരം മാത്രമാണ്.</p>
+
+<h2>Wire ബന്ധിപ്പിക്കാം</h2>
+<table lang="en">
+  <thead><tr><th>HC-SR04</th><th>Arduino Uno</th></tr></thead>
+  <tbody><tr><td>VCC</td><td>5V</td></tr><tr><td>Trig</td><td>pin 12</td></tr><tr><td>Echo</td><td>pin 11</td></tr><tr><td>GND</td><td>GND</td></tr></tbody>
+</table>
+<p>മുകളിലെ ചിത്രത്തിൽ ഒരു LCD കൂടിയുണ്ട്. താഴെയുള്ള code-ന് അത് ആവശ്യമില്ല. Lesson-ൽ ദൂരം LCD-യിൽ കാണിക്കാനും പഠിക്കാം.</p>
+
+<h2>Code</h2>
+<pre lang="en"><code>int trigPin = 12;
+int echoPin = 11;
+
+void setup() {
+  pinMode(trigPin, OUTPUT);
+  pinMode(echoPin, INPUT);
+  Serial.begin(9600);
+}
+
+void loop() {
+  Serial.println(readDistance());
+  delay(200);
+}
+
+// Sends one ping and returns the distance in cm
+float readDistance() {
+  digitalWrite(trigPin, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(trigPin, LOW);
+  long time = pulseIn(echoPin, HIGH, 30000); // echo time in microseconds
+  return time * 0.0343 / 2; // there and back, so divide by 2
+}</code></pre>
+<p>Upload ചെയ്ത ശേഷം Serial Monitor തുറക്കുക. വേഗത 9600 baud ആയിരിക്കണം. Sensor-ന് മുന്നിൽ കൈ അടുപ്പിക്കുകയും അകറ്റുകയും ചെയ്യുമ്പോൾ നമ്പർ മാറുന്നത് കാണാം.</p>
+<ul>
+  <li><b>pulseIn()</b>: ശബ്ദം തിരിച്ചു വരാൻ എടുത്ത സമയം അളക്കുന്നു.</li>
+  <li><b>readDistance()</b>: ദൂരം അളക്കാനുള്ള വരികൾക്ക് നമ്മൾ ഒരുമിച്ചു കൊടുത്ത പേരാണ്. ഇതിനെ function എന്ന് പറയും.</li>
+</ul>
+
+<h2>ശരിയായി കിട്ടുന്നില്ലെങ്കിൽ</h2>
+<ul>
+  <li><b>എപ്പോഴും 0:</b> Trig pin 12-ലും Echo pin 11-ലും ആണോ എന്ന് നോക്കുക. തിരിച്ചു വരുന്ന ശബ്ദം കിട്ടിയില്ലെങ്കിലും 0 കാണിക്കും.</li>
+  <li><b>നമ്പർ ചാടിക്കളിക്കുന്നു:</b> പരന്ന ഒരു വസ്തു sensor-ന് നേരെ മുന്നിൽ പിടിക്കുക. മൃദുവായ തുണി ശബ്ദം വലിച്ചെടുക്കും.</li>
+</ul>
+
+<h2>ഇതുകൊണ്ട് എന്തൊക്കെ ഉണ്ടാക്കാം?</h2>
+<ul>
+  <li>കൈ കാണിച്ചാൽ തുറക്കുന്ന smart dustbin</li>
+  <li>വണ്ടി അടുക്കുമ്പോൾ ബീപ് അടിക്കുന്ന parking sensor</li>
+  <li>ചുറ്റും നോക്കുന്ന ultrasonic radar</li>
+</ul>
+<p>ഇവ മൂന്നും നമ്മുടെ course-ലെ project-കളാണ്.</p>

@@ -19,10 +19,9 @@ export const ABOUT = {
 };
 export const TINTS = ['#0d9488', '#2563eb', '#7c3aed', '#db2777', '#d97706', '#16803c'];
 
-export function setUpHeader(title) {
+export function setUpHeader() {
   for (const e of document.querySelectorAll('[data-name]')) e.textContent = BRAND.name;
   for (const e of document.querySelectorAll('[data-line]')) e.textContent = BRAND.line;
-  document.title = `${title} · ${BRAND.name}`;
   // Someone already signed in wants their lessons, not the sign-in page.
   if (localStorage.getItem(SETUP_KEY)) {
     const link = document.querySelector('.who a');

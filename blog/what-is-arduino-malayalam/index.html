@@ -1,0 +1,63 @@
+<!--
+title: What is Arduino? Explained in Malayalam
+heading: Arduino എന്താണ്? തുടക്കക്കാർക്ക് ലളിതമായി
+description: What an Arduino is, what it can do and how to run your first program, explained in simple Malayalam for beginners.
+picture: /course/c01/circuit.png
+alt: Arduino Uno board with the small light marked L switched on
+lesson: c01
+status: live
+author: MakerShop
+date: 2026-12-14
+-->
+<p>Electronics പഠിച്ചു തുടങ്ങുന്നവർ ആദ്യം കേൾക്കുന്ന പേരുകളിൽ ഒന്നാണ് Arduino. എന്താണ് ഇത്? ഇതുകൊണ്ട് എന്തൊക്കെ ചെയ്യാം? എവിടെ നിന്ന് തുടങ്ങണം? ഈ മൂന്ന് ചോദ്യങ്ങൾക്കുള്ള ഉത്തരമാണ് ഈ പോസ്റ്റ്.</p>
+
+<h2>Arduino എന്താണ്?</h2>
+<p>Arduino Uno ഒരു ചെറിയ കമ്പ്യൂട്ടർ board ആണ്. നമ്മൾ എഴുതുന്ന program അനുസരിച്ച് അത് പ്രവർത്തിക്കും.</p>
+<p>ഒരു washing machine നോക്കൂ. എപ്പോൾ വെള്ളം നിറയ്ക്കണം, എപ്പോൾ motor കറങ്ങണം, എപ്പോൾ നിർത്തണം എന്നൊക്കെ അതിനുള്ളിലെ ഒരു ചെറിയ കമ്പ്യൂട്ടറാണ് തീരുമാനിക്കുന്നത്. അതുപോലെ നമുക്ക് സ്വന്തമായി program ചെയ്യാവുന്ന ഒന്നാണ് Arduino.</p>
+
+<h2>അത് എങ്ങനെ പ്രവർത്തിക്കുന്നു?</h2>
+<ol>
+  <li><b>അറിയുന്നു:</b> button, light sensor, temperature sensor തുടങ്ങിയവയിൽ നിന്ന് വിവരം എടുക്കുന്നു.</li>
+  <li><b>തീരുമാനിക്കുന്നു:</b> നമ്മൾ എഴുതിയ code അനുസരിച്ച് അടുത്തതായി എന്തു ചെയ്യണമെന്ന് നോക്കുന്നു.</li>
+  <li><b>ചെയ്യുന്നു:</b> LED കത്തിക്കുന്നു, buzzer മുഴക്കുന്നു, motor തിരിക്കുന്നു.</li>
+</ol>
+<p>ഉദാഹരണത്തിന് ഒരു automatic street light. ഇരുട്ടായെന്ന് light sensor അറിയിക്കുന്നു, code അത് പരിശോധിക്കുന്നു, light കത്തുന്നു.</p>
+
+<h2>Arduino Uno-യിലെ പ്രധാന ഭാഗങ്ങൾ</h2>
+<ul>
+  <li><b>USB socket:</b> കമ്പ്യൂട്ടറിൽ നിന്ന് program അയക്കാനും board-ന് power കൊടുക്കാനും.</li>
+  <li><b>Digital pins (0 മുതൽ 13 വരെ):</b> LED, button, buzzer പോലുള്ളവ ബന്ധിപ്പിക്കാൻ.</li>
+  <li><b>Analog pins (A0 മുതൽ A5 വരെ):</b> കൂടിയും കുറഞ്ഞും വരുന്ന sensor വിലകൾ വായിക്കാൻ.</li>
+  <li><b>5V, GND:</b> മറ്റ് ഭാഗങ്ങൾക്ക് power കൊടുക്കാൻ.</li>
+  <li><b>L എന്ന ചെറിയ light:</b> ഇത് pin 13-മായി ബന്ധിപ്പിച്ചിരിക്കുന്നു. ആദ്യത്തെ program പരീക്ഷിക്കാൻ ഇതു മതി.</li>
+</ul>
+
+<h2>ആദ്യത്തെ program</h2>
+<p>ഈ code, board-ലെ L എന്ന light ഒരു സെക്കൻഡ് കത്തിക്കുകയും അടുത്ത ഒരു സെക്കൻഡ് അണയ്ക്കുകയും ചെയ്യും. Wire ഒന്നും വേണ്ട.</p>
+<pre lang="en"><code>void setup() {
+  pinMode(LED_BUILTIN, OUTPUT); // the light marked L
+}
+
+void loop() {
+  digitalWrite(LED_BUILTIN, HIGH); // light on
+  delay(1000);                     // wait 1 second
+  digitalWrite(LED_BUILTIN, LOW);  // light off
+  delay(1000);                     // wait 1 second
+}</code></pre>
+<ul>
+  <li><b>setup()</b> board തുടങ്ങുമ്പോൾ ഒരു തവണ മാത്രം പ്രവർത്തിക്കും.</li>
+  <li><b>loop()</b> board-ൽ power ഉള്ളിടത്തോളം ആവർത്തിച്ചുകൊണ്ടിരിക്കും.</li>
+  <li><b>delay(1000)</b> 1000 millisecond, അതായത് ഒരു സെക്കൻഡ് കാത്തിരിക്കും.</li>
+</ul>
+
+<h2>Arduino കൊണ്ട് എന്തൊക്കെ ഉണ്ടാക്കാം?</h2>
+<ul>
+  <li>ഇരുട്ടാകുമ്പോൾ തനിയെ കത്തുന്ന street light</li>
+  <li>കൈ അടുത്തു വരുമ്പോൾ തുറക്കുന്ന dustbin</li>
+  <li>മണ്ണ് ഉണങ്ങുമ്പോൾ അറിയിക്കുന്ന plant alarm</li>
+  <li>മുറിയിലെ ചൂട് കാണിക്കുന്ന display</li>
+</ul>
+
+<h2>തുടങ്ങാൻ board വാങ്ങണോ?</h2>
+<p>നിർബന്ധമില്ല. ആദ്യം ഒരു simulator-ൽ circuit ഉണ്ടാക്കി code പരീക്ഷിക്കാം. തെറ്റായി ബന്ധിപ്പിച്ചാലും ഒന്നും കേടാകില്ല. പഠിച്ചു തുടങ്ങിയ ശേഷം board വാങ്ങിയാൽ മതി.</p>
+<p>അടുത്തതായി വായിക്കാം: <a href="/blog/led-blink-arduino-malayalam/">Arduino ഉപയോഗിച്ച് LED blink ചെയ്യാം</a></p>

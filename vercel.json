@@ -18,5 +18,11 @@
       "destination": "https://makershop.in/:page.html",
       "permanent": false
     }
+  ],
+  "rewrites": [
+    { "source": "/", "has": [{ "type": "query", "key": "practice" }], "destination": "/simulator.html" },
+    { "source": "/", "has": [{ "type": "query", "key": "start" }], "destination": "/simulator.html" },
+    { "source": "/", "has": [{ "type": "query", "key": "class" }], "destination": "/simulator.html" },
+    { "source": "/", "destination": "/home.html" }
   ]
 }

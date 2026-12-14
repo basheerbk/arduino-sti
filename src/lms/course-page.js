@@ -2,9 +2,9 @@
 import { h } from '../ui/dialogs.js';
 import { lessons, modules, ABOUT, TINTS, setUpHeader } from './site.js';
 
-setUpHeader('Arduino and IoT Foundations');
+setUpHeader();
 
-const facts = [['Modules', modules.length], ['Lessons', lessons.length], ['Projects', 14], ['Level', 'Beginner'], ['Language', 'English'], ['Format', 'Self-paced']];
+const facts = [['Modules', modules.length], ['Lessons', lessons.length], ['Projects', 14], ['Level', 'Beginner'], ['Language', 'Malayalam'], ['Format', 'Self-paced']];
 document.getElementById('glance').append(...facts.map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, String(v)))));
 document.getElementById('count').textContent = lessons.length;
 

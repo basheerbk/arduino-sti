@@ -1,0 +1,70 @@
+<!--
+title: LED blink with Arduino in Malayalam: circuit and code
+heading: Arduino ഉപയോഗിച്ച് LED blink ചെയ്യാം: circuit-ഉം code-ഉം
+description: Build your first Arduino circuit. LED blink with a breadboard, resistor and code, explained step by step in Malayalam.
+picture: /course/c02/circuit.png
+alt: LED and 330 ohm resistor on a breadboard, connected to pin 13 and GND of an Arduino Uno
+lesson: c02
+status: live
+author: MakerShop
+date: 2026-12-14
+-->
+<p>Arduino പഠിക്കുന്ന മിക്കവരുടെയും ആദ്യത്തെ circuit ഇതാണ്: ഒരു LED കത്തുന്നു, അണയുന്നു, വീണ്ടും കത്തുന്നു. ചെറുതാണെങ്കിലും breadboard, resistor, code എന്നീ മൂന്ന് കാര്യങ്ങളും ഇതിലൂടെ പഠിക്കാം.</p>
+
+<h2>വേണ്ട സാധനങ്ങൾ</h2>
+<ul>
+  <li>Arduino Uno-യും USB cable-ഉം</li>
+  <li>Breadboard</li>
+  <li>LED ഒന്ന്</li>
+  <li>330 Ω resistor ഒന്ന്</li>
+  <li>Jumper wire മൂന്ന്</li>
+</ul>
+
+<h2>Resistor എന്തിനാണ്?</h2>
+<p>LED-യിലൂടെ കൂടുതൽ current പോയാൽ LED കേടാകും. Resistor ആ current കുറച്ചു നിർത്തുന്നു. അതുകൊണ്ട് resistor ഇല്ലാതെ LED നേരിട്ട് ബന്ധിപ്പിക്കരുത്.</p>
+
+<h2>LED-യുടെ ഏതു കാലാണ് pin-ലേക്ക്?</h2>
+<p>LED-ക്ക് രണ്ടു കാലുണ്ട്. <b>നീളമുള്ള കാൽ (+)</b> Arduino pin-ന്റെ ഭാഗത്തേക്കും <b>നീളം കുറഞ്ഞ കാൽ (−)</b> GND-യുടെ ഭാഗത്തേക്കും വരണം. തിരിച്ചു വെച്ചാൽ LED കത്തില്ല.</p>
+
+<h2>Circuit ഉണ്ടാക്കാം</h2>
+<p>Wire മാറ്റുമ്പോൾ USB cable ഊരി വെക്കുക.</p>
+<ol>
+  <li>LED-യുടെ നീളമുള്ള കാൽ <b>f18</b>-ലും നീളം കുറഞ്ഞ കാൽ <b>f17</b>-ലും വെക്കുക.</li>
+  <li>Resistor <b>g11</b> മുതൽ <b>g17</b> വരെ വെക്കുക.</li>
+  <li><b>j11</b>-ൽ നിന്ന് breadboard-ലെ നീല (−) വരിയിലേക്ക് ഒരു കറുത്ത wire.</li>
+  <li>Arduino-യിലെ <b>GND</b>-യിൽ നിന്ന് അതേ (−) വരിയിലേക്ക് മറ്റൊരു കറുത്ത wire.</li>
+  <li>Arduino-യിലെ <b>pin 13</b>-ൽ നിന്ന് <b>j18</b>-ലേക്ക് ഒരു wire.</li>
+</ol>
+<p>Breadboard-ൽ ഒരേ column-ലെ അഞ്ചു ദ്വാരങ്ങൾ ഉള്ളിൽ പരസ്പരം ബന്ധിപ്പിച്ചിരിക്കുന്നു. അതുകൊണ്ടാണ് അടുത്തടുത്ത് വെച്ച കാലുകൾ തമ്മിൽ ബന്ധം കിട്ടുന്നത്.</p>
+
+<h2>Code</h2>
+<pre lang="en"><code>int ledPin = 13;
+
+void setup() {
+  pinMode(ledPin, OUTPUT);
+}
+
+void loop() {
+  digitalWrite(ledPin, HIGH); // LED on
+  delay(1000);                // wait 1 second
+  digitalWrite(ledPin, LOW);  // LED off
+  delay(1000);                // wait 1 second
+}</code></pre>
+<ul>
+  <li><b>pinMode</b>: pin 13 ഒരു output ആണെന്ന് Arduino-യോട് പറയുന്നു.</li>
+  <li><b>HIGH</b>: pin-ൽ 5 V വരുന്നു, LED കത്തുന്നു.</li>
+  <li><b>LOW</b>: pin 0 V ആകുന്നു, LED അണയുന്നു.</li>
+  <li><b>delay(1000)</b>: ഒരു സെക്കൻഡ് കാത്തിരിക്കുന്നു. ഇത് 200 ആക്കിയാൽ LED വേഗത്തിൽ മിന്നും.</li>
+</ul>
+
+<h2>LED കത്തുന്നില്ലെങ്കിൽ</h2>
+<ul>
+  <li>LED തിരിച്ചാണോ വെച്ചതെന്ന് നോക്കുക.</li>
+  <li>കാലുകളും wire-കളും ശരിയായ column-ൽ ആണോ?</li>
+  <li>GND-യിൽ നിന്നുള്ള wire (−) വരിയിൽ എത്തിയിട്ടുണ്ടോ?</li>
+  <li>Code-ലെ pin നമ്പറും wire വെച്ച pin-ഉം ഒന്നാണോ?</li>
+</ul>
+
+<h2>ഇനി ഒന്നു മാറ്റി നോക്കൂ</h2>
+<p>രണ്ടു തവണ വേഗത്തിൽ മിന്നി, പിന്നെ ഒരു സെക്കൻഡ് നിൽക്കുന്ന രീതിയിൽ code മാറ്റാമോ?</p>
+<p>Arduino-യെക്കുറിച്ച് ആദ്യം മുതൽ അറിയണോ? <a href="/blog/what-is-arduino-malayalam/">Arduino എന്താണ്?</a> എന്ന പോസ്റ്റ് വായിക്കൂ.</p>

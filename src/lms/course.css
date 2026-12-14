@@ -62,7 +62,6 @@
 .unit .inside ul { margin: 0 0 10px; padding-left: 18px; font-size: 15px; }
 .unit .inside li::marker { color: var(--m); }
 .unit .inside a { font-size: 14px; font-weight: 700; color: var(--teal); }
-footer a { color: inherit; }
 @media (max-width: 900px) { .builds, .skills, .chain { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 600px) {
   .builds, .skills, .chain { grid-template-columns: minmax(0, 1fr); }

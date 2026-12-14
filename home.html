@@ -2,30 +2,32 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <!-- Show the plain address. Opening it again comes back here through index.html. -->
+    <!-- This page is the plain address (see vercel.json). Shared circuits, /#p=..., open in the simulator. -->
+    <script>if (location.hash.startsWith('#p=')) location.replace('/?practice' + location.hash);</script>
     <script>if (location.pathname === '/home.html') history.replaceState(null, '', '/' + location.search + location.hash);</script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Hands-on electronics courses for beginners of any age. Learn circuits, coding and smart devices with a simulator that runs in your browser." />
+    <meta name="description" content="Learn Arduino and electronics in Malayalam. Hands-on courses for beginners of any age, with a circuit simulator that runs in your browser." />
     <meta name="theme-color" content="#0B3B40" />
-    <title>MakerShop · Electronics you can build</title>
+    <title>Learn Arduino and Electronics in Malayalam · MakerShop</title>
     <link rel="canonical" href="https://makershop.in/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="MakerShop" />
-    <meta property="og:title" content="MakerShop · Electronics you can build" />
-    <meta property="og:description" content="Hands-on electronics courses for beginners of any age. Learn circuits, coding and smart devices with a simulator that runs in your browser." />
+    <meta property="og:title" content="Learn Arduino and Electronics in Malayalam · MakerShop" />
+    <meta property="og:description" content="Learn Arduino and electronics in Malayalam. Hands-on courses for beginners of any age, with a circuit simulator that runs in your browser." />
     <meta property="og:url" content="https://makershop.in/" />
     <meta property="og:image" content="https://makershop.in/brand/share.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="MakerShop: learn electronics by building smart devices" />
     <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "Organization", "@id": "https://makershop.in/#org", "name": "MakerShop", "url": "https://makershop.in/", "logo": "https://makershop.in/brand/share.jpg"}, {"@type": "WebSite", "name": "MakerShop", "url": "https://makershop.in/", "publisher": {"@id": "https://makershop.in/#org"}}]}</script>
     <link rel="icon" href="/brand/mark.svg" />
     <link rel="stylesheet" href="/src/lms/lms.css" />
     <link rel="stylesheet" href="/src/lms/home.css" />
   </head>
   <body class="landing">
     <header class="top">
-      <a class="brand" href="/home.html"><img src="/brand/mark.svg" alt="" width="40" height="40" /><span><b data-name></b><small data-line></small></span></a>
+      <a class="brand" href="/"><img src="/brand/mark.svg" alt="" width="40" height="40" /><span><b data-name></b><small data-line></small></span></a>
       <nav class="pill">
         <a href="#courses">Courses</a>
         <a href="#how">How it works</a>
@@ -37,9 +39,9 @@
     <section class="hero2">
       <div class="wrap split">
         <div>
-          <p class="tagpill">Hands-on electronics courses</p>
+          <p class="tagpill">Hands-on electronics courses in Malayalam</p>
           <h1>Learn electronics by building <em>smart devices</em></h1>
-          <p class="sub">Practical courses in circuits, coding and smart devices, for beginners of any age. Build every project in a simulator that runs in your browser. No board to buy, nothing to install.</p>
+          <p class="sub">Practical courses in Malayalam on circuits, coding and smart devices, for beginners of any age. Build every project in a simulator that runs in your browser. No board to buy, nothing to install.</p>
           <div class="actions">
             <a class="btn accent" href="#courses">Browse courses →</a>
             <a class="btn ghost" href="/?practice">Open the simulator</a>
@@ -120,21 +122,22 @@
       </div>
     </section>
 
-    <section class="band white">
+    <section class="band white" id="questions">
       <div class="wrap narrow">
         <h2 class="big">Good questions, <em>straight answers</em></h2>
         <details open><summary>Who are the courses for?</summary><p>Anyone new to electronics or Arduino: school and college students, teachers, hobbyists and adults starting fresh. You need no background in circuits or code.</p></details>
         <details><summary>Which course should I start with?</summary><p>Arduino and IoT Foundations. It starts from zero and covers circuits, sensors, displays, motors and Arduino programming. <a href="/course.html">See the full syllabus</a></p></details>
-        <details><summary>Do you teach IoT?</summary><p>We teach the foundation: reading sensors, making decisions in code and controlling devices. Connecting to Wi-Fi and the cloud is planned for the ESP32 course.</p></details>
+        <details><summary>Do you teach IoT?</summary><p>We teach the foundation: reading sensors, making decisions in code and controlling devices. Connecting to Wi-Fi and the cloud is part of the ESP32 course, which is coming soon.</p></details>
         <details><summary>Do I need a real board?</summary><p>No. Every circuit in the lessons runs in the simulator. If you own a board, the same circuits and code are a good starting point for it.</p></details>
         <details><summary>Do I need to install anything?</summary><p>No. Everything runs in your web browser.</p></details>
         <details><summary>Do I need an account?</summary><p>Yes. The lessons and the simulator open after you sign in with Google, and your progress is saved on any device. <a href="/learn.html#/privacy">Privacy notice</a></p></details>
-        <details><summary>Which language is it taught in?</summary><p>English, written in short and simple sentences.</p></details>
+        <details><summary>Which language is it taught in?</summary><p>Malayalam. The notes, code and handouts are written in simple English.</p></details>
         <details><summary>Will I get a certificate?</summary><p>Not at the moment.</p></details>
         <details><summary>Does it work on a phone?</summary><p>You can learn on a phone. A computer is more comfortable for wiring circuits.</p></details>
       </div>
     </section>
-    <footer><span data-name></span> · <span data-line></span></footer>
+    <footer class="site-foot"></footer>
+    <script type="module" src="/src/lms/footer.js"></script>
     <script type="module" src="/src/lms/home.js"></script>
   </body>
 </html>

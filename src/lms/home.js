@@ -1,10 +1,9 @@
 // The landing page: the brand and the list of courses (courses.js).
 import { h } from '../ui/dialogs.js';
-import { BRAND } from './brand.js';
 import { COURSES } from './courses.js';
 import { setUpHeader } from './site.js';
 
-setUpHeader(BRAND.line);
+setUpHeader();
 
 document.getElementById('courseList').append(
   ...COURSES.map((c) => {
@@ -13,7 +12,7 @@ document.getElementById('courseList').append(
       'article',
       c.href ? 'offer' : 'offer planned',
       c.picture && Object.assign(h('img'), { src: c.picture, alt: '', loading: 'lazy' }),
-      h('div', null, c.href ? null : h('small', null, 'Planned'), h('h3', null, c.title), h('p', null, c.text), h('p', 'tags', ...c.facts.map((f) => h('span', null, f))), open),
+      h('div', null, c.href ? null : h('small', null, 'Coming soon'), h('h3', null, c.title), h('p', null, c.text), h('p', 'tags', ...c.facts.map((f) => h('span', null, f))), open),
     );
   }),
 );
