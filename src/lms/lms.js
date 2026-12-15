@@ -306,9 +306,7 @@ async function teacherPage() {
   }
 }
 
-/** The header: Sign in, or the account menu. A teacher's menu opens the teaching desk. */
-const BLOG = __BLOG__;
-if (!BLOG) document.querySelector('.top [data-blog]')?.remove();
+/** The header: Sign in, or the account menu. The blog is linked from the footer only. */
 function accountBar() {
   const box = document.getElementById('account');
   if (!cloud.enabled) return;
@@ -318,7 +316,7 @@ function accountBar() {
   const who = { name: childName, googleName: meta.full_name ?? meta.name ?? '', email: user.email ?? '', picture: meta.avatar_url ?? meta.picture ?? '', ready, teacher, total: LESSONS.length };
   remember(who);
   // On phones the bar has no room for the page links, so the menu carries them.
-  const extra = [['Simulator', '/?practice'], ...(BLOG ? [['Blog', '/blog/']] : [])];
+  const extra = [['Simulator', '/?practice']];
   box.replaceChildren(accountMenu(who, { logOut: () => cloud.signOut(PROGRESS_KEY), extra }));
 }
 /** Marks Lessons as the page you are on, on the lesson list and every lesson. */

@@ -48,7 +48,7 @@ const page = ({ title, description, path, picture = '/brand/share.jpg', type = '
   <body class="landing">
     <header class="top">
       <a class="brand" href="/"><img src="/brand/mark.svg" alt="" width="40" height="40" /><span><b>MakerShop</b><small>Electronics you can build</small></span></a>
-      <nav class="pill"><a href="/blog/">Blog</a><a href="/course.html">Arduino course</a><a href="/?practice">Simulator</a></nav>
+      <nav class="pill"><a href="/course.html">Arduino course</a><a href="/?practice">Simulator</a></nav>
       <span class="who"><a class="btn accent" href="/course.html">View course</a></span>
     </header>
     ${body}

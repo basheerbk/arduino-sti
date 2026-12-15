@@ -3,7 +3,6 @@
 // Supabase, so the lesson pages keep a short note of who is signed in on this device (ME_KEY).
 import { h } from '../ui/dialogs.js';
 import { ME_KEY, PROGRESS_KEY, SETUP_KEY } from './config.js';
-import { teachUrl } from './teach-site.js';
 
 /** Who is signed in on this device, as the lesson pages last saw it. Null when signed out. */
 export function me() {
@@ -64,13 +63,12 @@ export function accountMenu(who, { logOut, extra = [] } = {}) {
   const item = (text, href, cls = '') => Object.assign(h('a', `me-item ${cls}`, ...[text].flat()), { href });
   const total = who.total ? h('span', 'me-count', `${doneHere()}/${who.total}`) : null;
   const out = logOut ? Object.assign(h('button', 'me-item me-out', 'Log out'), { type: 'button', onclick: logOut }) : item('Log out', '/learn.html#/logout', 'me-out');
-  const links = who.teacher
-    ? [item('Teaching desk', teachUrl('/teach/'))]
-    : [
-        who.ready ? null : item('Finish setting up', '/learn.html#/welcome', 'me-todo'),
-        item('Your profile', '/learn.html#/profile'),
-        item(['My lessons', total], '/learn.html#/'),
-      ];
+  // Teachers see the same menu: the teaching tools live only at teach.makershop.in, unlinked.
+  const links = [
+    who.ready ? null : item('Finish setting up', '/learn.html#/welcome', 'me-todo'),
+    item('Your profile', '/learn.html#/profile'),
+    item(['My lessons', total], '/learn.html#/'),
+  ];
   const menu = h(
     'div',
     'me-menu',
