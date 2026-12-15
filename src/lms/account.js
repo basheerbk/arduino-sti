@@ -1,11 +1,11 @@
 // Google sign-in and saved progress, through Supabase (config.js).
-import { SUPABASE_URL, SUPABASE_KEY, NOTICE_VERSION, SETUP_KEY, TEACHER_KEY } from './config.js';
+import { SUPABASE_URL, SUPABASE_KEY, SETUP_KEY, TEACHER_KEY } from './config.js';
 import { merge, toRows } from './sync.js';
 
 /** True only once the project says Google sign-in is on, so a half-finished setup locks nothing. */
 export let enabled = false;
-/** `ready` is true once a name, age group and the current privacy notice are on record. */
-export const account = { user: null, childName: '', ageGroup: '', ready: false, teacher: false, paid: false };
+/** `ready` is true once a first name is on record. */
+export const account = { user: null, childName: '', ready: false, teacher: false, paid: false };
 /** What the payment server says. Off until it has its keys and a price, and then nothing is locked. */
 export const payments = { on: false, rupees: 0, test: false };
 let db = null;
@@ -35,16 +35,15 @@ export async function start(onData) {
   const id = account.user.id;
   const [rows, profile, teacher, bought] = await Promise.all([
     db.from('progress').select('*').eq('user_id', id).then(check),
-    db.from('profiles').select('child_name, age_group, notice_version').eq('user_id', id).maybeSingle().then(check),
+    db.from('profiles').select('child_name').eq('user_id', id).maybeSingle().then(check),
     db.from('teachers').select('user_id').eq('user_id', id).maybeSingle().then(check),
     db.from('purchases').select('order_id').eq('user_id', id).eq('status', 'paid').limit(1).then(check),
   ]);
   account.paid = bought.length > 0;
   account.childName = profile?.child_name ?? '';
-  account.ageGroup = profile?.age_group ?? '';
   account.teacher = Boolean(teacher);
   localStorage.setItem(TEACHER_KEY, teacher ? '1' : '0');
-  markReady(profile?.notice_version === NOTICE_VERSION && Boolean(profile.age_group));
+  markReady(Boolean(profile?.child_name));
   onData(rows);
 }
 
@@ -117,20 +116,10 @@ function markReady(ready) {
   else localStorage.removeItem(SETUP_KEY);
 }
 
-/** Saves the setup screen's answers. The database stamps the time the notice was accepted. */
-export async function saveSetup({ name, ageGroup, guardianOk }) {
-  check(
-    await db.from('profiles').upsert({
-      user_id: account.user.id,
-      child_name: name,
-      age_group: ageGroup,
-      guardian_ok: guardianOk,
-      notice_version: NOTICE_VERSION,
-      updated_at: new Date().toISOString(),
-    }),
-  );
+/** Saves the first name from the setup screen. */
+export async function saveSetup({ name }) {
+  check(await db.from('profiles').upsert({ user_id: account.user.id, child_name: name, updated_at: new Date().toISOString() }));
   account.childName = name;
-  account.ageGroup = ageGroup;
   markReady(true);
 }
 
@@ -175,6 +164,26 @@ export async function everyone() {
     db.from('progress').select('user_id, lesson_id, done').eq('done', true).then(check),
   ]);
   return profiles.map((p) => ({ name: p.child_name, done: rows.filter((r) => r.user_id === p.user_id).map((r) => r.lesson_id) }));
+}
+
+/** Sends a message from the profile page. Only the site owner can read it, in Supabase. */
+export async function sendFeedback(message) {
+  check(await db.from('feedback').insert({ message }));
+}
+
+/** Deletes this learner's account with its profile, progress and feedback, then starts clean here.
+    Saving is stopped first, so nothing is written back after the account is gone. */
+export async function deleteAccount(key) {
+  clearTimeout(timer);
+  timer = null;
+  pending = null;
+  check(await db.rpc('delete_my_account'));
+  // The account is gone, so the sign-out call may be refused: clear the saved sign-in here either way.
+  await db.auth.signOut({ scope: 'local' }).catch(() => {});
+  for (const k of Object.keys(localStorage)) if (k.startsWith('sb-')) localStorage.removeItem(k);
+  localStorage.removeItem(key);
+  localStorage.removeItem(SETUP_KEY);
+  localStorage.removeItem(TEACHER_KEY);
 }
 
 export { merge };

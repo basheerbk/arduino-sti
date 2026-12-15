@@ -98,3 +98,33 @@ create index purchases_user on public.purchases (user_id);
 alter table public.purchases enable row level security;
 revoke insert, update, delete on public.purchases from anon, authenticated;
 create policy "read own purchases" on public.purchases for select to authenticated using (user_id = (select auth.uid()));
+
+-- Profile page (added 2026-12-15): feedback, and learners deleting their own account.
+create table public.feedback (
+  id bigint generated always as identity primary key,
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  message text not null check (char_length(message) between 1 and 2000),
+  created_at timestamptz not null default now()
+);
+create index feedback_user on public.feedback (user_id);
+alter table public.feedback enable row level security;
+revoke all on public.feedback from anon;
+revoke update, delete on public.feedback from authenticated;
+create policy "send own feedback" on public.feedback for insert to authenticated
+  with check (user_id = (select auth.uid()));
+
+-- Profile, progress and feedback go with the account (on delete cascade); payment records stay,
+-- without the person (on delete set null). Teachers are removed by the owner.
+create function public.delete_my_account() returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Not signed in';
+  end if;
+  if exists (select 1 from public.teachers where user_id = auth.uid()) then
+    raise exception 'Teacher accounts are removed by the site owner';
+  end if;
+  delete from auth.users where id = auth.uid();
+end $$;
+revoke execute on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;

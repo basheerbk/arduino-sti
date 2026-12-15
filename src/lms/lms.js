@@ -8,7 +8,8 @@ import { VIDEOS, QUIZZES } from './videos.js';
 import { BRAND } from './brand.js';
 import * as cloud from './account.js';
 import { classProgress } from './class-progress.js';
-import { PROGRESS_KEY } from './config.js';
+import { PROGRESS_KEY, LOW_DATA_KEY } from './config.js';
+import { profilePage } from './profile-page.js';
 import { authPage, welcomePage, privacyPage, payPage, goOn } from './auth-pages.js';
 import { icon } from '../ui/icons.js';
 
@@ -131,7 +132,7 @@ function home() {
 function player(lesson) {
   const info = VIDEOS[lesson.id];
   if (!info) return h('figure', 'no-video', picture(lesson), h('figcaption', null, 'The circuit you will build. The video is coming soon.'));
-  const video = Object.assign(h('video'), { src: info.src, controls: true, preload: 'metadata', playsInline: true });
+  const video = Object.assign(h('video'), { src: info.src, controls: true, preload: localStorage.getItem(LOW_DATA_KEY) ? 'none' : 'metadata', playsInline: true });
   // A branded cover over the video until it first plays.
   const cover = h('button', 'poster', h('span', 'words', h('small', null, `Lesson ${lesson.number} · Video`), h('b', null, lesson.headline)), picture(lesson), h('span', 'play', glyph('play', 30)));
   cover.setAttribute('aria-label', `Play the video: ${lesson.headline}`);
@@ -303,14 +304,14 @@ async function teacherPage() {
   }
 }
 
-/** The header's sign-in button, or the learner's name and Sign out. A teacher opens #/teacher by address. */
+/** The header's sign-in button, or the learner's name (to their profile) and Sign out. A teacher opens #/teacher by address. */
 function accountBar() {
   const box = document.getElementById('account');
   if (!cloud.enabled) return;
   const button = (label, onclick) => Object.assign(h('button', 'btn ghost', label), { onclick });
   const { user, childName } = cloud.account;
   if (!user) return box.replaceChildren(link('btn accent', '#/signin', 'Sign in'));
-  box.replaceChildren(link('btn ghost', '#/welcome', childName || 'Add your name'), button('Sign out', () => cloud.signOut(PROGRESS_KEY)));
+  box.replaceChildren(link('btn ghost', '#/profile', childName || 'Your profile'), button('Sign out', () => cloud.signOut(PROGRESS_KEY)));
 }
 
 function route() {
@@ -320,6 +321,7 @@ function route() {
   const { user } = cloud.account;
   if (/^#\/(signin|login|signup)$/.test(at) && cloud.enabled && !user) authPage(app);
   else if (at === '#/welcome' && user) welcomePage(app, accountBar);
+  else if (at === '#/profile' && user) profilePage(app, { done: doneCount(LESSONS), total: LESSONS.length, up: nextLesson(), progressKey: PROGRESS_KEY });
   else if (at === '#/privacy') privacyPage(app);
   else if (at === '#/teacher' && cloud.account.teacher) teacherPage();
   else if (lesson && locked()) {

@@ -59,46 +59,19 @@ export function authPage(app, lesson) {
   );
 }
 
-/** A checkbox or radio button with its wording. */
-const choice = (type, name, text, value) => {
-  const input = Object.assign(h('input'), { type, name, value: value ?? '' });
-  return [input, h('label', 'consent', input, h('span', null, ...[text].flat()))];
-};
-
 /** Account setup after the first sign-in, and the place to change the name later. */
 export function welcomePage(app, done) {
-  const { childName, ageGroup, ready } = cloud.account;
+  const { childName, ready } = cloud.account;
   const name = Object.assign(h('input', 'field'), { name: 'learner', maxLength: 40, required: true, autocomplete: 'off', value: childName });
-  const [under, underRow] = choice('radio', 'age', 'Under 18', 'under18');
-  const [adult, adultRow] = choice('radio', 'age', '18 or over', 'adult');
-  under.required = true;
-  const [guardian, guardianRow] = choice('checkbox', 'guardian', 'My parent or guardian agrees.');
-  const link = Object.assign(a(null, '#/privacy', 'privacy notice'), { target: '_blank' });
-  const [notice, noticeRow] = choice('checkbox', 'notice', ['I have read and accept the ', link, '.']);
-  notice.required = true;
-  const askGuardian = () => {
-    guardianRow.hidden = !under.checked;
-    guardian.required = under.checked;
-  };
-  under.onchange = adult.onchange = askGuardian;
-  (ageGroup === 'under18' ? under : adult).checked = Boolean(ageGroup);
-  // Already accepted: changing the name should not ask for it all again.
-  notice.checked = ready;
-  guardian.checked = ready && ageGroup === 'under18';
-  askGuardian();
-
   const error = h('p', 'problem');
   const save = h('button', 'btn accent', ready ? 'Save' : 'Start learning');
   const form = h(
     'form',
     'panel setup',
-    h('h1', null, ready ? 'Your account' : 'Set up your account'),
+    h('h1', null, ready ? 'Your name' : 'Set up your account'),
     h('p', 'muted', cloud.account.user.email ?? ''),
     h('label', 'heading', 'First name', name),
     h('p', 'muted', 'A teacher sees it next to the lessons you finish.'),
-    h('fieldset', null, h('legend', null, 'Your age'), underRow, adultRow),
-    guardianRow,
-    noticeRow,
     save,
     error,
   );
@@ -107,7 +80,7 @@ export function welcomePage(app, done) {
     if (!name.value.trim()) return name.focus();
     save.disabled = true;
     try {
-      await cloud.saveSetup({ name: name.value.trim(), ageGroup: under.checked ? 'under18' : 'adult', guardianOk: under.checked && guardian.checked });
+      await cloud.saveSetup({ name: name.value.trim() });
       done();
       goOn();
     } catch (err) {
@@ -142,7 +115,6 @@ export function payPage(app, lesson, bought) {
       h('h1', null, 'Unlock the full course'),
       h('p', 'lead', `Lesson ${lesson.number}, ${lesson.headline}, is part of the full course.`),
       h('p', null, 'Pay once. Lesson 1 and the simulator stay free.'),
-      cloud.account.ageGroup === 'under18' ? h('p', 'muted', 'Ask a parent or guardian to make the payment.') : null,
       test ? h('p', 'problem', 'Test mode: no real money is taken.') : null,
       button,
       error,
@@ -159,12 +131,11 @@ export function privacyPage(app) {
       'article',
       'panel privacy',
       h('h1', null, 'Privacy notice'),
-      ...part('What we keep', `When you sign in with Google, ${BRAND.name} receives your name, email address and picture link. We also keep the first name you give, your age group, when you accepted this notice, and which lessons were finished, video position and quiz score.`),
+      ...part('What we keep', `When you sign in with Google, ${BRAND.name} receives your name, email address and picture link. We also keep the first name you give and which lessons were finished, video position and quiz score. If you send feedback, we keep the message.`),
       ...part('Who can see it', 'You see your own records. The course teacher sees each learner’s first name and lessons. We do not sell or share this information, and there are no adverts.'),
       ...part('Where it is kept', 'With Supabase, our database provider, on servers in Mumbai, India.'),
       ...part('Payments', 'Razorpay takes payments. We keep the order and payment numbers, the amount and the date. We never see your card or UPI details.'),
-      ...part('Under 18', 'Ask a parent or guardian before you sign up.'),
-      ...part('Removing it', 'Ask your teacher to delete the account and its records.'),
+      ...part('Removing it', 'Open your profile and choose Delete account. Your name, progress and feedback are removed straight away.'),
       a('back', '#/', '‹ Back to the course'),
     ),
   );
