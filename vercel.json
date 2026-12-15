@@ -13,6 +13,17 @@
       "permanent": false
     },
     {
+      "source": "/teach/",
+      "missing": [
+        {
+          "type": "host",
+          "value": "teach.makershop.in"
+        }
+      ],
+      "destination": "https://teach.makershop.in/teach/",
+      "permanent": false
+    },
+    {
       "source": "/teach/:path*",
       "missing": [
         {
