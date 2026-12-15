@@ -10,7 +10,7 @@ import * as cloud from './account.js';
 import { classProgress } from './class-progress.js';
 import { PROGRESS_KEY, LOW_DATA_KEY } from './config.js';
 import { profilePage } from './profile-page.js';
-import { accountMenu, remember } from './top-bar.js';
+import { accountMenu, remember, me } from './top-bar.js';
 import { teachSite, teachUrl } from './teach-site.js';
 import { authPage, welcomePage, privacyPage, payPage, goOn } from './auth-pages.js';
 import { icon } from '../ui/icons.js';
@@ -29,6 +29,7 @@ const save = () => {
   try {
     localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress));
     cloud.push(progress);
+    noteCourse();
   } catch {
     // Private windows can refuse; the page still works.
   }
@@ -118,10 +119,14 @@ function home() {
       h(
         'div',
         null,
-        h('p', 'eyebrow', 'Arduino and IoT foundations'),
+        h('p', 'eyebrow', 'Arduino and IoT foundations', cloud.account.paid ? h('span', 'enrolled', '✓ Enrolled') : null),
         h('h1', null, 'Build it. Code it. ', h('em', null, 'See it work.')),
         h('p', 'sub', 'Watch a short lesson, build the circuit in your browser, then check what you learned.'),
         go,
+        // Not bought yet: Lesson 1 is open, and the way to the rest.
+        cloud.price() > 0 && !cloud.account.paid && !cloud.account.teacher
+          ? h('p', 'enroll-line', 'Lesson 1 is free. ', link(null, '#/enroll', `Enroll for ₹${cloud.price().toLocaleString('en-IN')} to open all ${LESSONS.length} lessons ›`))
+          : null,
         h('div', 'facts', fact(LESSONS.length, 'lessons'), fact(MODULES.length, 'modules'), fact(videos, videos === 1 ? 'video' : 'videos'), fact(`${done}/${LESSONS.length}`, 'done')),
       ),
       h('div', 'showcase', picture(next), h('span', null, `Up next · Lesson ${next.number}`)),
@@ -218,8 +223,14 @@ function sidebar(lesson) {
         h('span', null, l.headline),
       ),
     )),
+    // The module may end here; the next lesson is then in the next module.
+    nextOf(lesson) && nextOf(lesson).module !== lesson.module
+      ? link('up-next', `#/${nextOf(lesson).id}`, h('small', null, `Up next · ${nextOf(lesson).module}`), h('b', null, `Lesson ${nextOf(lesson).number} · ${nextOf(lesson).headline} ›`))
+      : null,
   ), lesson.module);
 }
+
+const nextOf = (lesson) => LESSONS[LESSONS.indexOf(lesson) + 1] ?? null;
 
 /** Notes, Quiz and Challenge share one space. */
 function tabs(pages) {
@@ -246,9 +257,15 @@ function lessonPage(lesson) {
   const state = of(lesson.id);
   const i = LESSONS.indexOf(lesson);
   const mark = h('button', 'btn');
+  const before = i > 0 ? LESSONS[i - 1] : null;
+  const after = nextOf(lesson);
+  // Beside Done: the way on, bright once this lesson is done.
+  const onward = after ? link('btn ghost next', `#/${after.id}`, 'Next lesson ›') : link('btn ghost next', '#/', 'All lessons ›');
   const paint = () => {
     mark.replaceChildren(glyph('check'), state.done ? 'Done' : 'Mark as done');
     mark.classList.toggle('ok', !!state.done);
+    onward.classList.toggle('accent', !!state.done);
+    onward.classList.toggle('ghost', !state.done);
   };
   mark.onclick = () => {
     state.done = !state.done;
@@ -274,13 +291,20 @@ function lessonPage(lesson) {
       h('h1', null, lesson.headline),
       h('p', 'lead', lesson.lead),
       player(lesson),
-      h('div', 'actions', link('btn', `/?class=${lesson.id}`, glyph('chip'), 'Build it in the simulator'), handout, mark),
+      h('div', 'actions', link('btn', `/?class=${lesson.id}`, glyph('chip'), 'Build it in the simulator'), handout, mark, onward),
       tabs([
         ['Notes', h('div', 'columns', list('You will learn to', lesson.goals), list('You need', (lesson.parts ?? cards(lesson)).map((p) => p[1])))],
         ['Quiz', quiz(lesson)],
         ['Challenge', challenge],
       ]),
-      h('div', 'actions between', i > 0 ? link('btn ghost', `#/${LESSONS[i - 1].id}`, '‹ Previous') : h('span'), i < LESSONS.length - 1 ? link('btn ghost', `#/${LESSONS[i + 1].id}`, 'Next lesson ›') : h('span')),
+      h(
+        'nav',
+        'pager',
+        before ? link('page-link', `#/${before.id}`, h('small', null, '‹ Previous'), h('b', null, `Lesson ${before.number} · ${before.headline}`)) : h('span'),
+        after
+          ? link('page-link next', `#/${after.id}`, h('small', null, 'Next ›'), h('b', null, `Lesson ${after.number} · ${after.headline}`))
+          : link('page-link next', '#/', h('small', null, 'You reached the last lesson'), h('b', null, 'Back to all lessons ›')),
+      ),
     ),
   );
 }
@@ -289,7 +313,18 @@ function lessonPage(lesson) {
     This is a friendly gate, not protection: the lesson files are still public. */
 const locked = () => cloud.enabled && !(cloud.account.user && cloud.account.ready);
 /** With payments on, everything after Lesson 1 has to be bought (teachers excepted). */
-const unbought = (lesson) => cloud.payments.on && lesson.number > 1 && !cloud.account.paid && !cloud.account.teacher;
+const unbought = (lesson) => cloud.price() > 0 && lesson.number > 1 && !cloud.account.paid && !cloud.account.teacher;
+/** Enrolled: bought, or (for a free course) started. Teachers have their own access. */
+const enrolled = () => cloud.account.paid || (cloud.price() === 0 && (doneCount(LESSONS) > 0 || Boolean(progress.last)));
+
+/** What the public pages show on this course's card (top-bar.js keeps it with who is signed in). */
+function noteCourse() {
+  const who = me();
+  if (!who || !cloud.account.user) return;
+  const up = nextLesson();
+  who.courses = { ...who.courses, [cloud.COURSE]: { enrolled: enrolled(), done: doneCount(LESSONS), total: LESSONS.length, next: { id: up.id, number: up.number } } };
+  remember(who);
+}
 
 async function teacherPage() {
   app.className = '';
@@ -314,7 +349,8 @@ function accountBar() {
   if (!user) return box.replaceChildren(link('btn accent', '#/signin', 'Sign in'));
   const meta = user.user_metadata ?? {};
   const who = { name: childName, googleName: meta.full_name ?? meta.name ?? '', email: user.email ?? '', picture: meta.avatar_url ?? meta.picture ?? '', ready, teacher, total: LESSONS.length };
-  remember(who);
+  remember({ ...who, courses: me()?.courses });
+  noteCourse();
   // On phones the bar has no room for the page links, so the menu carries them.
   const extra = [['Simulator', '/?practice']];
   box.replaceChildren(accountMenu(who, { logOut: () => cloud.signOut(PROGRESS_KEY, '/'), extra }));
@@ -356,7 +392,27 @@ function route() {
       welcomePage(app, accountBar);
     }
   }
-  else if (lesson && unbought(lesson)) payPage(app, lesson, route);
+  else if (lesson && unbought(lesson)) payPage(app, lesson, () => {
+    noteCourse();
+    route();
+  });
+  else if (at === '#/enroll') {
+    // From Enroll now on the home and course pages.
+    if (!checked) return app.replaceChildren(h('p', 'lead', 'Loading…'));
+    if (!cloud.enabled) location.replace('#/');
+    else if (!user) {
+      sessionStorage.setItem('after-login', at);
+      authPage(app);
+    } else if (!cloud.account.ready) {
+      sessionStorage.setItem('after-login', at);
+      location.hash = '#/welcome';
+    } else if (cloud.price() > 0 && !cloud.account.paid && !cloud.account.teacher) {
+      payPage(app, null, () => {
+        noteCourse();
+        location.replace('#/');
+      });
+    } else location.replace('#/'); // already enrolled, a teacher, or free
+  }
   else if (lesson) lessonPage(lesson);
   else home();
   scrollTo(0, 0);
@@ -373,7 +429,7 @@ cloud
     const waiting = sessionStorage.getItem('after-login');
     // Not set up yet: that comes first. Already set up: carry on to where they were heading.
     if (user && !ready && location.hash !== '#/logout') {
-      if (!waiting && /^#\/c\d\d$/.test(location.hash)) sessionStorage.setItem('after-login', location.hash);
+      if (!waiting && /^#\/(c\d\d|enroll)$/.test(location.hash)) sessionStorage.setItem('after-login', location.hash);
       location.hash = '#/welcome';
     }
     else if (user && waiting) goOn();

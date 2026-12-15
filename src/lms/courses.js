@@ -1,7 +1,12 @@
-// The courses on the home page, in order. To add one: give it a page of its own and an entry here.
+// The courses on the home page, in order. To add one: give it a page of its own, a row in the
+// Supabase courses table with the same `id` (its price lives there), and an entry here.
 // Without an `href` it shows as coming soon, with nothing to open.
+// `learn` is where its lessons open; `trial` the free first lesson, shown beside Enroll now.
 export const COURSES = [
   {
+    id: 'arduino',
+    learn: '/learn.html',
+    trial: '/learn.html#/c01',
     title: 'Arduino and IoT Foundations',
     text: 'Start from zero. Learn circuits, sensors, displays and motors with the Arduino Uno, and finish with smart devices of your own.',
     facts: ['31 lessons', '14 projects', 'Beginner', 'Malayalam'],

@@ -3,9 +3,9 @@
 //
 // Secrets (Supabase > Edge Functions > Secrets):
 //   RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET   test keys start rzp_test_
-//   COURSE_PRICE_INR                        whole rupees, e.g. 499
 //   RAZORPAY_WEBHOOK_SECRET                 optional but wanted: unlocks buyers whose browser closed
-// Until the first three are set, payments are off and nothing is locked.
+// Prices are in the courses table (price_inr, whole rupees; 0 is free). Until both keys are set,
+// payments are off and nothing is locked.
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -26,12 +26,15 @@ const same = (a, b) => {
   return diff === 0;
 };
 
-/** `store`: userFrom(token), paid(userId), add(order), find(orderId), markPaid(orderId, paymentId). */
+/**
+ * `store`: userFrom(token), courses(), paid(userId, courseId), add(order), find(orderId),
+ * markPaid(orderId, paymentId). A course is { id, title, price_inr, was_inr, price_note, status }.
+ */
 export function handler({ env, store, fetch }) {
   const keyId = env('RAZORPAY_KEY_ID');
   const secret = env('RAZORPAY_KEY_SECRET');
-  const rupees = Number(env('COURSE_PRICE_INR'));
-  const on = Boolean(keyId && secret && Number.isInteger(rupees) && rupees > 0);
+  const keys = Boolean(keyId && secret);
+  const FIRST = 'arduino'; // the course of pages made before there were several
 
   const razorpay = async (path, body) => {
     const res = await fetch(`https://api.razorpay.com/v1/${path}`, {
@@ -60,18 +63,33 @@ export function handler({ env, store, fetch }) {
     if (signature) return webhook(raw, signature);
 
     const body = JSON.parse(raw || '{}');
-    if (body.action === 'info') return reply({ on, rupees: on ? rupees : 0, test: Boolean(keyId?.startsWith('rzp_test_')) });
-    if (!on) return reply({ error: 'Payments are not switched on' }, 503);
+    const courses = (await store.courses()).filter((c) => c.status !== 'hidden');
+    const priced = (c) => keys && c.status === 'live' && c.price_inr > 0;
+    if (body.action === 'info') {
+      const first = courses.find((c) => c.id === FIRST);
+      return reply({
+        on: courses.some(priced),
+        test: Boolean(keyId?.startsWith('rzp_test_')),
+        // Each course as the pages show it: rupees 0 means free (or payments off).
+        courses: courses.map((c) => ({ id: c.id, title: c.title, rupees: priced(c) ? c.price_inr : 0, was: priced(c) ? (c.was_inr ?? null) : null, note: priced(c) ? (c.price_note ?? null) : null, status: c.status })),
+        rupees: first && priced(first) ? first.price_inr : 0, // for pages loaded before courses existed
+      });
+    }
+    if (!keys) return reply({ error: 'Payments are not switched on' }, 503);
 
     const user = await store.userFrom((req.headers.get('authorization') ?? '').replace(/^Bearer /i, ''));
     if (!user) return reply({ error: 'Sign in first' }, 401);
 
     if (body.action === 'order') {
-      if (await store.paid(user.id)) return reply({ paid: true });
-      // The price is set here, never taken from the browser.
-      const order = await razorpay('orders', { amount: rupees * 100, currency: 'INR', receipt: crypto.randomUUID(), notes: { user_id: user.id } });
-      await store.add({ order_id: order.id, user_id: user.id, amount: order.amount });
-      return reply({ keyId, orderId: order.id, amount: order.amount });
+      const course = courses.find((c) => c.id === (body.course ?? FIRST));
+      if (!course || course.status !== 'live') return reply({ error: 'This course is not open yet' }, 404);
+      if (!priced(course)) return reply({ error: 'This course is free' }, 400);
+      // Never charged twice for the same course.
+      if (await store.paid(user.id, course.id)) return reply({ paid: true });
+      // The price is set here, from the courses table, never taken from the browser.
+      const order = await razorpay('orders', { amount: course.price_inr * 100, currency: 'INR', receipt: crypto.randomUUID(), notes: { user_id: user.id, course_id: course.id } });
+      await store.add({ order_id: order.id, user_id: user.id, amount: order.amount, course_id: course.id });
+      return reply({ keyId, orderId: order.id, amount: order.amount, course: course.id, title: course.title });
     }
 
     if (body.action === 'verify') {

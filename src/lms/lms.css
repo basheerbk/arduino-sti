@@ -39,6 +39,17 @@ h3 { font-weight: 700; }
 .hero h1 { font-size: clamp(32px, 5vw, 46px); }
 .hero h1 em { font-style: normal; color: var(--spark); }
 .hero .eyebrow { color: var(--amber); }
+.hero .enrolled { margin-left: 10px; padding: 3px 10px; border-radius: 999px; background: #ffffff1f; color: #b9f0dc; letter-spacing: 0; text-transform: none; }
+.enroll-line { margin: 14px 0 0; color: #d7ecea; font-size: 15px; }
+.enroll-line a { color: var(--amber); font-weight: 700; }
+/* The price: "₹1 incl. GST", then the earlier price struck out and the discount (offer.js). */
+.price-tag { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 0; }
+.price-tag p { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; margin: 0; }
+.price-tag .now b { font-size: 34px; line-height: 1.1; letter-spacing: -.02em; color: var(--ink); }
+.price-tag .note { color: var(--soft); font-size: 16px; font-weight: 600; }
+.price-tag .was { align-items: center; }
+.price-tag s { color: var(--soft); font-size: 16px; }
+.price-tag .off { padding: 4px 12px; border-radius: 10px; background: #fff3d6; color: #7a4b00; font-size: 15px; font-weight: 800; }
 .sub { margin: 0 0 22px; max-width: 440px; color: #cfe7e4; }
 .facts { display: flex; flex-wrap: wrap; gap: 28px; margin-top: 28px; padding-top: 18px; border-top: 1px solid #ffffff1f; }
 .fact { font-size: 13px; color: #9fd8d2; }
@@ -103,6 +114,21 @@ video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; bor
 .no-video img { width: 100%; height: 320px; object-fit: contain; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 20px 0; }
 .actions.between { justify-content: space-between; margin-top: 28px; }
+/* Previous and next lesson, by name, at the end of a lesson. */
+.pager { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 28px; }
+.page-link { display: flex; flex-direction: column; gap: 4px; min-height: 64px; justify-content: center; padding: 14px 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--ink); text-decoration: none; }
+.page-link:hover, .page-link:focus-visible { border-color: var(--teal); }
+.page-link small { color: var(--soft); font-size: 13px; font-weight: 700; }
+.page-link b { font-size: 15px; }
+.page-link.next { text-align: right; grid-column: 2; }
+@media (max-width: 600px) {
+  .pager { grid-template-columns: 1fr; }
+  .page-link.next { grid-column: 1; grid-row: 1; }
+}
+.side .up-next { display: flex; flex-direction: column; gap: 2px; margin-top: 12px; padding: 12px; border-radius: 12px; background: var(--bg); color: var(--ink); text-decoration: none; }
+.side .up-next:hover, .side .up-next:focus-visible { outline: 1px solid var(--teal); }
+.side .up-next small { color: var(--soft); font-size: 13px; }
+.side .up-next b { font-size: 14px; }
 .tabs { display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; background: #e9efee; }
 .tab { padding: 8px 22px; border: 0; border-radius: 999px; background: none; font: inherit; font-size: 14px; font-weight: 700; color: var(--soft); cursor: pointer; }
 .tab[aria-selected='true'] { background: #fff; color: var(--ink); box-shadow: 0 1px 4px #0b23271f; }

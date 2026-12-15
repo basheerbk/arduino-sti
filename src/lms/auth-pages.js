@@ -1,6 +1,7 @@
 // The sign-in, account setup and privacy pages.
 import { h } from '../ui/dialogs.js';
 import * as cloud from './account.js';
+import { priceTag } from './offer.js';
 import { BRAND } from './brand.js';
 
 const a = (className, href, text) => Object.assign(h('a', className, text), { href });
@@ -96,10 +97,14 @@ export function welcomePage(app, done) {
   app.replaceChildren(form);
 }
 
-/** Shown for a paid lesson that has not been bought. */
+const rupee = (n) => `₹${n.toLocaleString('en-IN')}`;
+
+/** Enrolling in the course: from Enroll now, or from a lesson that has not been bought. */
 export function payPage(app, lesson, bought) {
-  const { rupees, test } = cloud.payments;
-  const button = h('button', 'btn accent', `Unlock all lessons for ₹${rupees}`);
+  const { test } = cloud.payments;
+  const rupees = cloud.price();
+  const before = cloud.was();
+  const button = h('button', 'btn accent', `Enroll for ${rupee(rupees)}`);
   const error = h('p', 'problem');
   button.onclick = async () => {
     button.disabled = true;
@@ -116,9 +121,10 @@ export function payPage(app, lesson, bought) {
     h(
       'section',
       'panel setup',
-      h('h1', null, 'Unlock the full course'),
-      h('p', 'lead', `Lesson ${lesson.number}, ${lesson.headline}, is part of the full course.`),
-      h('p', null, 'Pay once. Lesson 1 and the simulator stay free.'),
+      h('h1', null, 'Enroll in the full course'),
+      lesson ? h('p', 'lead', `Lesson ${lesson.number}, ${lesson.headline}, is part of the full course.`) : h('p', 'lead', 'Arduino and IoT Foundations: all 31 lessons, 14 projects, handouts and quizzes.'),
+      priceTag({ rupees, was: before, note: cloud.priceNote() }),
+      h('p', null, 'Pay once and keep it. Lesson 1 and the simulator stay free.'),
       test ? h('p', 'problem', 'Test mode: no real money is taken.') : null,
       button,
       error,

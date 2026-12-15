@@ -73,7 +73,20 @@ em { font-style: normal; color: var(--teal); }
 .offer h3 { margin: 0; font-size: 26px; line-height: 1.2; letter-spacing: -.02em; }
 .offer p { margin: 0; color: var(--soft); }
 .offer small { padding: 3px 12px; border-radius: 999px; background: #fff3d6; color: #7a4b00; font-size: 12px; font-weight: 700; }
-.offer .btn { margin-top: auto; }
+.offer .offer-box { margin-top: auto; }
+/* Price, Enrolled and the buttons, on course cards and the course page. */
+.offer-box { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; min-height: 52px; }
+.offer-box .buttons { display: flex; flex-wrap: wrap; gap: 10px; }
+.offer-box .status { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 0; color: var(--soft); font-size: 14px; font-weight: 600; }
+.offer-box .pill { padding: 4px 12px; border-radius: 999px; background: #e6f4f1; color: var(--deep); font-weight: 800; }
+.offer-box .pill.done { background: #e3f6e8; color: #136b32; }
+.offer-box .meter { display: block; width: min(320px, 100%); height: 8px; border-radius: 99px; background: #e4eeec; overflow: hidden; }
+.offer-box .meter i { display: block; height: 100%; border-radius: inherit; background: var(--teal); }
+.about #offer .price-tag { align-items: center; }
+.about #offer .price-tag p { justify-content: center; }
+/* On the course page everything sits in the middle. */
+.about #offer { align-items: center; margin: 20px 0; }
+.about #offer .buttons { justify-content: center; }
 .offer.planned { border: 2px dashed #bcd6d2; background: none; box-shadow: none; }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; font-size: 13px; }
 .tags span { padding: 3px 11px; border-radius: 999px; background: var(--tint); color: #0b5f57; }

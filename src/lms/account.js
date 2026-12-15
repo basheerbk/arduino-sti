@@ -6,9 +6,18 @@ import { forget } from './top-bar.js';
 /** True only once the project says Google sign-in is on, so a half-finished setup locks nothing. */
 export let enabled = false;
 /** `ready` is true once a first name is on record. */
-export const account = { user: null, childName: '', ready: false, teacher: false, paid: false };
-/** What the payment server says. Off until it has its keys and a price, and then nothing is locked. */
-export const payments = { on: false, rupees: 0, test: false };
+export const account = { user: null, childName: '', ready: false, teacher: false, paid: false, owned: new Set() };
+/** What the payment server says. Off until it has its keys and a price, and then nothing is locked.
+    `courses` is every shown course with its price in rupees (0 = free). */
+export const payments = { on: false, rupees: 0, test: false, courses: [] };
+/** The course these lesson pages belong to. */
+export const COURSE = 'arduino';
+/** A course's price in rupees, or 0 when it is free or payments are off. */
+export const price = (id = COURSE) => (payments.on ? payments.courses.find((c) => c.id === id)?.rupees ?? 0 : 0);
+/** The earlier price, shown struck out, or null. */
+export const was = (id = COURSE) => (payments.on ? payments.courses.find((c) => c.id === id)?.was ?? null : null);
+/** What is written beside the price, such as 'incl. GST', or null. */
+export const priceNote = (id = COURSE) => (payments.on ? payments.courses.find((c) => c.id === id)?.note ?? null : null);
 let db = null;
 
 const check = ({ data, error }) => {
@@ -39,9 +48,10 @@ export async function start(onData) {
     db.from('progress').select('*').eq('user_id', id).then(check),
     db.from('profiles').select('child_name').eq('user_id', id).maybeSingle().then(check),
     db.from('teachers').select('user_id').eq('user_id', id).maybeSingle().then(check),
-    db.from('purchases').select('order_id').eq('user_id', id).eq('status', 'paid').limit(1).then(check),
+    db.from('purchases').select('course_id').eq('user_id', id).eq('status', 'paid').then(check),
   ]);
-  account.paid = bought.length > 0;
+  account.owned = new Set(bought.map((b) => b.course_id));
+  account.paid = account.owned.has(COURSE);
   account.childName = profile?.child_name ?? '';
   account.teacher = Boolean(teacher);
   localStorage.setItem(TEACHER_KEY, teacher ? '1' : '0');
@@ -64,9 +74,9 @@ const loadCheckout = () =>
     document.head.append(script);
   });
 
-/** Opens Razorpay. Resolves true once the server has confirmed the money, false if closed unpaid. */
-export async function buy(name) {
-  const order = await pay({ action: 'order' });
+/** Opens Razorpay for one course. Resolves true once the server has confirmed the money, false if closed unpaid. */
+export async function buy(name, course = COURSE) {
+  const order = await pay({ action: 'order', course });
   if (!order.paid) {
     await loadCheckout();
     const answer = await new Promise((done) => {
@@ -76,7 +86,7 @@ export async function buy(name) {
         amount: order.amount,
         currency: 'INR',
         name,
-        description: 'Full course',
+        description: order.title ?? 'Full course',
         prefill: { name: account.childName, email: account.user.email },
         handler: done,
         modal: { ondismiss: () => done(null) },
@@ -85,7 +95,8 @@ export async function buy(name) {
     if (!answer) return false;
     await pay({ action: 'verify', ...answer });
   }
-  account.paid = true;
+  account.owned.add(course);
+  if (course === COURSE) account.paid = true;
   return true;
 }
 

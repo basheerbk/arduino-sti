@@ -128,3 +128,23 @@ begin
 end $$;
 revoke execute on function public.delete_my_account() from public, anon;
 grant execute on function public.delete_my_account() to authenticated;
+
+-- Courses (added 2026-12-15): one row per course with its price; each purchase is for one course.
+-- Change a price in Supabase > Table editor > courses > price_inr (whole rupees, 0 = free).
+-- was_inr is an earlier price shown struck out: set it only if the course really sold at that price.
+create table public.courses (
+  id text primary key check (id ~ '^[a-z0-9-]{2,40}$'),
+  title text not null,
+  price_inr integer not null default 0 check (price_inr >= 0),
+  was_inr integer check (was_inr is null or was_inr > price_inr),
+  status text not null default 'live' check (status in ('live', 'soon', 'hidden')),
+  created_at timestamptz not null default now()
+);
+alter table public.courses enable row level security;
+revoke insert, update, delete on public.courses from anon, authenticated;
+create policy "anyone reads shown courses" on public.courses for select to anon, authenticated using (status <> 'hidden');
+insert into public.courses (id, title, price_inr) values ('arduino', 'Arduino and IoT Foundations', 1);
+alter table public.purchases add column course_id text not null default 'arduino' references public.courses (id);
+create index purchases_user_course on public.purchases (user_id, course_id);
+-- Shown beside the price, such as 'incl. GST' (only if you charge GST). Empty shows 'one payment'.
+alter table public.courses add column price_note text check (char_length(price_note) <= 24);

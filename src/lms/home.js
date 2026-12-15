@@ -2,12 +2,14 @@
 import { h } from '../ui/dialogs.js';
 import { COURSES } from './courses.js';
 import { setUpHeader } from './site.js';
+import { offer } from './offer.js';
 
 setUpHeader();
 
 document.getElementById('courseList').append(
   ...COURSES.map((c) => {
-    const open = c.href && Object.assign(h('a', 'btn accent', 'View course →'), { href: c.href });
+    // Price and Enroll now, or Enrolled and Continue; View course until the price is known.
+    const open = c.href && offer({ ...c, trial: null }, { second: ['View course', c.href] });
     return h(
       'article',
       c.href ? 'offer' : 'offer planned',

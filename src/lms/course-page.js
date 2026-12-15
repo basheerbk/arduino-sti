@@ -1,8 +1,16 @@
 // The public course page: what you build, and every lesson, filled in from the lessons themselves.
 import { h } from '../ui/dialogs.js';
 import { lessons, modules, ABOUT, TINTS, setUpHeader } from './site.js';
+import { COURSES } from './courses.js';
+import { offer } from './offer.js';
 
 setUpHeader();
+
+// The price and Enroll now, or Enrolled and Continue; Start the course until the price is known.
+const course = COURSES.find((c) => c.id === 'arduino');
+document.getElementById('offer').replaceWith(
+  Object.assign(offer({ ...course, start: course.learn, startText: 'Start the course →' }, { second: ['View the syllabus', '#lessons'] }), { id: 'offer' }),
+);
 
 const facts = [['Modules', modules.length], ['Lessons', lessons.length], ['Projects', 14], ['Level', 'Beginner'], ['Language', 'Malayalam'], ['Format', 'Self-paced']];
 document.getElementById('glance').append(...facts.map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, String(v)))));
