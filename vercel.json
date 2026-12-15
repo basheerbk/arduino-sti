@@ -2,27 +2,115 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "redirects": [
     {
-      "source": "/",
-      "has": [{ "type": "host", "value": "teach.makershop.in" }],
+      "source": "/teach",
       "missing": [
-        { "type": "query", "key": "class" },
-        { "type": "query", "key": "practice" },
-        { "type": "query", "key": "start" }
+        {
+          "type": "host",
+          "value": "teach.makershop.in"
+        }
+      ],
+      "destination": "https://teach.makershop.in/teach/",
+      "permanent": false
+    },
+    {
+      "source": "/teach/:path*",
+      "missing": [
+        {
+          "type": "host",
+          "value": "teach.makershop.in"
+        }
+      ],
+      "destination": "https://teach.makershop.in/teach/:path*",
+      "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "query",
+          "key": "teach"
+        }
+      ],
+      "missing": [
+        {
+          "type": "host",
+          "value": "teach.makershop.in"
+        }
+      ],
+      "destination": "https://teach.makershop.in/",
+      "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "teach.makershop.in"
+        }
+      ],
+      "missing": [
+        {
+          "type": "query",
+          "key": "class"
+        },
+        {
+          "type": "query",
+          "key": "practice"
+        },
+        {
+          "type": "query",
+          "key": "start"
+        }
       ],
       "destination": "/teach/",
       "permanent": false
     },
     {
       "source": "/:page(home|learn|course).html",
-      "has": [{ "type": "host", "value": "teach.makershop.in" }],
+      "has": [
+        {
+          "type": "host",
+          "value": "teach.makershop.in"
+        }
+      ],
       "destination": "https://makershop.in/:page.html",
       "permanent": false
     }
   ],
   "rewrites": [
-    { "source": "/", "has": [{ "type": "query", "key": "practice" }], "destination": "/simulator.html" },
-    { "source": "/", "has": [{ "type": "query", "key": "start" }], "destination": "/simulator.html" },
-    { "source": "/", "has": [{ "type": "query", "key": "class" }], "destination": "/simulator.html" },
-    { "source": "/", "destination": "/home.html" }
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "query",
+          "key": "practice"
+        }
+      ],
+      "destination": "/simulator.html"
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "query",
+          "key": "start"
+        }
+      ],
+      "destination": "/simulator.html"
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "query",
+          "key": "class"
+        }
+      ],
+      "destination": "/simulator.html"
+    },
+    {
+      "source": "/",
+      "destination": "/home.html"
+    }
   ]
 }

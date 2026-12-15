@@ -11,6 +11,7 @@ import { classProgress } from './class-progress.js';
 import { PROGRESS_KEY, LOW_DATA_KEY } from './config.js';
 import { profilePage } from './profile-page.js';
 import { accountMenu, remember } from './top-bar.js';
+import { teachSite, teachUrl } from './teach-site.js';
 import { authPage, welcomePage, privacyPage, payPage, goOn } from './auth-pages.js';
 import { icon } from '../ui/icons.js';
 
@@ -348,6 +349,7 @@ function route() {
   else if (at === '#/welcome' && user) welcomePage(app, accountBar);
   else if (at === '#/profile' && user) profilePage(app, { done: doneCount(LESSONS), total: LESSONS.length, up: nextLesson(), progressKey: PROGRESS_KEY });
   else if (at === '#/privacy') privacyPage(app);
+  else if (at === '#/teacher' && !teachSite) location.replace(teachUrl('/teach/#progress'));
   else if (at === '#/teacher' && cloud.account.teacher) teacherPage();
   else if (lesson && locked()) {
     if (!user) authPage(app, lesson);
