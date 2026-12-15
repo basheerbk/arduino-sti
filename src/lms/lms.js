@@ -10,6 +10,7 @@ import * as cloud from './account.js';
 import { classProgress } from './class-progress.js';
 import { PROGRESS_KEY, LOW_DATA_KEY } from './config.js';
 import { profilePage } from './profile-page.js';
+import { accountMenu, remember } from './top-bar.js';
 import { authPage, welcomePage, privacyPage, payPage, goOn } from './auth-pages.js';
 import { icon } from '../ui/icons.js';
 
@@ -304,21 +305,45 @@ async function teacherPage() {
   }
 }
 
-/** The header's sign-in button, or the learner's name (to their profile) and Sign out. A teacher opens #/teacher by address. */
+/** The header: Sign in, or the account menu. A teacher's menu opens the teaching desk. */
+const BLOG = __BLOG__;
+if (!BLOG) document.querySelector('.top [data-blog]')?.remove();
 function accountBar() {
   const box = document.getElementById('account');
   if (!cloud.enabled) return;
-  const button = (label, onclick) => Object.assign(h('button', 'btn ghost', label), { onclick });
-  const { user, childName } = cloud.account;
+  const { user, childName, ready, teacher } = cloud.account;
   if (!user) return box.replaceChildren(link('btn accent', '#/signin', 'Sign in'));
-  box.replaceChildren(link('btn ghost', '#/profile', childName || 'Your profile'), button('Sign out', () => cloud.signOut(PROGRESS_KEY)));
+  const meta = user.user_metadata ?? {};
+  const who = { name: childName, googleName: meta.full_name ?? meta.name ?? '', email: user.email ?? '', picture: meta.avatar_url ?? meta.picture ?? '', ready, teacher, total: LESSONS.length };
+  remember(who);
+  // On phones the bar has no room for the page links, so the menu carries them.
+  const extra = [['Simulator', '/?practice'], ...(BLOG ? [['Blog', '/blog/']] : [])];
+  box.replaceChildren(accountMenu(who, { logOut: () => cloud.signOut(PROGRESS_KEY), extra }));
 }
+/** Marks Lessons as the page you are on, on the lesson list and every lesson. */
+function markPage(lessonsHere) {
+  const a = document.querySelector('.top [data-page="lessons"]');
+  if (lessonsHere) a?.setAttribute('aria-current', 'page');
+  else a?.removeAttribute('aria-current');
+}
+/** True once sign-in has been checked with Supabase (or found switched off). */
+let checked = false;
 
 function route() {
   const lesson = LESSONS.find((l) => `#/${l.id}` === location.hash);
   document.title = lesson ? `${lesson.headline} · ${BRAND.name}` : `${BRAND.name} · ${BRAND.line}`;
   const at = location.hash;
   const { user } = cloud.account;
+  markPage(at === '' || at === '#/' || Boolean(lesson));
+  if (at === '#/logout') {
+    // From the account menu on pages without Supabase. Waits until sign-in has been checked.
+    app.className = '';
+    app.replaceChildren(h('p', 'lead', 'Signing out…'));
+    if (!checked) return; // route() runs again once sign-in has been checked
+    if (!user) return location.replace('/');
+    cloud.signOut(PROGRESS_KEY, '/').then((done) => done || location.replace('#/'));
+    return;
+  }
   if (/^#\/(signin|login|signup)$/.test(at) && cloud.enabled && !user) authPage(app);
   else if (at === '#/welcome' && user) welcomePage(app, accountBar);
   else if (at === '#/profile' && user) profilePage(app, { done: doneCount(LESSONS), total: LESSONS.length, up: nextLesson(), progressKey: PROGRESS_KEY });
@@ -340,17 +365,24 @@ addEventListener('hashchange', route);
 route();
 cloud
   .start((rows) => {
+    checked = true;
     progress = cloud.merge(progress, rows);
     if (cloud.account.user) save();
     accountBar();
     const { user, ready } = cloud.account;
     const waiting = sessionStorage.getItem('after-login');
     // Not set up yet: that comes first. Already set up: carry on to where they were heading.
-    if (user && !ready) {
+    if (user && !ready && location.hash !== '#/logout') {
       if (!waiting && /^#\/c\d\d$/.test(location.hash)) sessionStorage.setItem('after-login', location.hash);
       location.hash = '#/welcome';
     }
     else if (user && waiting) goOn();
     route();
   })
-  .catch((e) => console.warn('Sign-in is unavailable:', e.message));
+  .catch((e) => console.warn('Sign-in is unavailable:', e.message))
+  .finally(() => {
+    // Sign-in switched off or unreachable: nothing to wait for any more.
+    if (checked) return;
+    checked = true;
+    if (location.hash === '#/logout') route();
+  });

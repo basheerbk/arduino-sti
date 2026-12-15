@@ -14,3 +14,5 @@ export const PROGRESS_KEY = 'uno-course-progress';
 export const LAST_TAUGHT_KEY = 'uno-last-taught';
 /** Set on the profile page: videos load only when played. Kept on this device. */
 export const LOW_DATA_KEY = 'uno-low-data';
+/** Who is signed in on this device, for the account menu on pages that do not load Supabase. */
+export const ME_KEY = 'uno-me';

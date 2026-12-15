@@ -118,6 +118,7 @@ export function profilePage(app, { done, total, up, progressKey }) {
         'panel who-card',
         avatar(childName || meta.full_name, meta.avatar_url ?? meta.picture),
         h('div', null, h('b', null, childName || meta.full_name || 'Learner'), h('p', 'muted', user.email ?? ''), h('p', 'muted', `Member since ${since}`)),
+        Object.assign(h('button', 'btn danger log-out'), { type: 'button', textContent: 'Log out', onclick: () => cloud.signOut(progressKey) }),
       ),
       h(
         'div',
@@ -140,7 +141,6 @@ export function profilePage(app, { done, total, up, progressKey }) {
         h('h2', null, 'Settings'),
         row('Low data use', 'Videos load only when you press play. Saved on this device.', toggle(LOW_DATA_KEY, 'Low data use')),
         row('Privacy notice', 'What we keep and who can see it.', link('btn ghost', '#/privacy', 'Read')),
-        row('Log out', 'Sign out on this device. Your progress stays saved.', Object.assign(h('button', 'btn ghost'), { textContent: 'Log out', onclick: () => cloud.signOut(progressKey) })),
       ),
       h('div', 'panel', h('h2', null, 'Send feedback'), h('p', 'muted', 'Tell us what you like or what we can make better.'), feedbackBox()),
       teacher ? null : h('div', 'panel danger-zone', h('h2', null, 'Delete account'), h('p', 'muted', 'Remove your account and everything saved with it.'), deleteBox(progressKey)),

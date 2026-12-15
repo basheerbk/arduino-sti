@@ -1,8 +1,12 @@
 // The footer on every learner page: home.html, course.html, learn.html and the blog.
+// It also puts the account menu in the top bar of the pages that do not load Supabase.
 import { h } from '../ui/dialogs.js';
 import { BRAND } from './brand.js';
 import { COURSES } from './courses.js';
 import { SETUP_KEY } from './config.js';
+import { publicAccount } from './top-bar.js';
+
+publicAccount();
 
 const a = (href, ...inside) => Object.assign(h('a', null, ...inside), { href });
 const list = (title, ...links) => h('nav', null, h('h2', null, title), h('ul', null, ...links.map(([text, href]) => h('li', null, a(href, text)))));

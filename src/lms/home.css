@@ -8,6 +8,7 @@ html { scroll-behavior: smooth; }
 .landing .top nav.pill { gap: 4px; padding: 5px; border-radius: 999px; background: var(--tint); }
 .pill a { padding: 6px 16px; border-radius: 999px; color: var(--ink); font-size: 14px; font-weight: 600; text-decoration: none; }
 .pill a:hover { background: #fff; }
+.pill a[aria-current] { background: #fff; color: var(--teal); }
 .who { display: flex; align-items: center; gap: 16px; }
 .who > a:first-child { color: var(--ink); font-size: 14px; font-weight: 700; text-decoration: none; }
 .landing .who .btn { min-height: 40px; padding: 6px 20px; font-size: 14px; }

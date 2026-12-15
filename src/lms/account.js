@@ -1,6 +1,7 @@
 // Google sign-in and saved progress, through Supabase (config.js).
 import { SUPABASE_URL, SUPABASE_KEY, SETUP_KEY, TEACHER_KEY } from './config.js';
 import { merge, toRows } from './sync.js';
+import { forget } from './top-bar.js';
 
 /** True only once the project says Google sign-in is on, so a half-finished setup locks nothing. */
 export let enabled = false;
@@ -30,6 +31,7 @@ export async function start(onData) {
   if (!account.user) {
     localStorage.removeItem(SETUP_KEY);
     localStorage.removeItem(TEACHER_KEY);
+    forget();
     return onData([]);
   }
   const id = account.user.id;
@@ -100,14 +102,18 @@ export async function teacherSignIn(email, password) {
 }
 
 /** Signs out and forgets the progress on this computer, so the next person starts clean.
-    If the latest progress cannot be saved, nothing is deleted unless the person says so. */
-export async function signOut(key) {
-  if (!(await flush()) && !confirm('Your latest progress could not be saved. Check your internet connection.\n\nSign out anyway and lose it?')) return;
+    If the latest progress cannot be saved, nothing is deleted unless the person says so: then it
+    resolves false and stays signed in. Afterwards it reloads, or opens `to` if given. */
+export async function signOut(key, to) {
+  if (!(await flush()) && !confirm('Your latest progress could not be saved. Check your internet connection.\n\nSign out anyway and lose it?')) return false;
   await db.auth.signOut();
+  forget();
   localStorage.removeItem(key);
   localStorage.removeItem(SETUP_KEY);
   localStorage.removeItem(TEACHER_KEY);
-  location.reload();
+  if (to) location.replace(to);
+  else location.reload();
+  return true;
 }
 
 function markReady(ready) {
@@ -181,6 +187,7 @@ export async function deleteAccount(key) {
   // The account is gone, so the sign-out call may be refused: clear the saved sign-in here either way.
   await db.auth.signOut({ scope: 'local' }).catch(() => {});
   for (const k of Object.keys(localStorage)) if (k.startsWith('sb-')) localStorage.removeItem(k);
+  forget();
   localStorage.removeItem(key);
   localStorage.removeItem(SETUP_KEY);
   localStorage.removeItem(TEACHER_KEY);

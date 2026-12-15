@@ -2,7 +2,6 @@
 import { MODULE_1 } from '../course/module-1.js';
 import { MORE } from '../course/more-lessons.js';
 import { BRAND } from './brand.js';
-import { SETUP_KEY } from './config.js';
 
 export const lessons = Object.entries({ ...MORE, ...MODULE_1 })
   .map(([id, l]) => ({ id, module: 'Module 1', ...l }))
@@ -22,10 +21,4 @@ export const TINTS = ['#0d9488', '#2563eb', '#7c3aed', '#db2777', '#d97706', '#1
 export function setUpHeader() {
   for (const e of document.querySelectorAll('[data-name]')) e.textContent = BRAND.name;
   for (const e of document.querySelectorAll('[data-line]')) e.textContent = BRAND.line;
-  // Someone already signed in wants their lessons, not the sign-in page.
-  if (localStorage.getItem(SETUP_KEY)) {
-    const link = document.querySelector('.who a');
-    link.textContent = 'My course';
-    link.href = '/learn.html';
-  }
 }
