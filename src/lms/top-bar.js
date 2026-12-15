@@ -50,9 +50,10 @@ let menus = 0;
 /**
  * The button and its menu. `logOut` signs out in place (lesson pages); without it, Log out goes
  * through the lesson page, which saves any progress first. `extra` are [text, href] links shown in
- * the menu on phones only, where the bar has no room for them.
+ * the menu on phones only, where the bar has no room for them. `first` and `more` are [text, href]
+ * links always shown, before and after the usual ones (the simulator adds Back to lesson and Home).
  */
-export function accountMenu(who, { logOut, extra = [] } = {}) {
+export function accountMenu(who, { logOut, extra = [], first = [], more = [] } = {}) {
   const id = `me-menu-${++menus}`;
   const button = h('button', 'me-btn', face(who), h('span', 'me-name', firstName(who)), caret());
   Object.assign(button, { type: 'button', title: who.email ?? '' });
@@ -66,8 +67,10 @@ export function accountMenu(who, { logOut, extra = [] } = {}) {
   // Teachers see the same menu: the teaching tools live only at teach.makershop.in, unlinked.
   const links = [
     who.ready ? null : item('Finish setting up', '/learn.html#/welcome', 'me-todo'),
+    ...first.map(([text, href]) => item(text, href)),
     item('Your profile', '/learn.html#/profile'),
     item(['My lessons', total], '/learn.html#/'),
+    ...more.map(([text, href]) => item(text, href)),
   ];
   const menu = h(
     'div',

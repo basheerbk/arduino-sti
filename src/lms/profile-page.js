@@ -118,7 +118,7 @@ export function profilePage(app, { done, total, up, progressKey }) {
         'panel who-card',
         avatar(childName || meta.full_name, meta.avatar_url ?? meta.picture),
         h('div', null, h('b', null, childName || meta.full_name || 'Learner'), h('p', 'muted', user.email ?? ''), h('p', 'muted', `Member since ${since}`)),
-        Object.assign(h('button', 'btn danger log-out'), { type: 'button', textContent: 'Log out', onclick: () => cloud.signOut(progressKey) }),
+        Object.assign(h('button', 'btn danger log-out'), { type: 'button', textContent: 'Log out', onclick: () => cloud.signOut(progressKey, '/') }),
       ),
       h(
         'div',

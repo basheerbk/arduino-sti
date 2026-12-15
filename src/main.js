@@ -8,7 +8,9 @@ import { PROJECTS, DEFAULT_PROJECT } from './projects.js';
 import { createCodeEditor } from './ui/code-editor.js';
 import { h, modal, confirmBox, toast, encodeProject, decodeProject } from './ui/dialogs.js';
 import { icon, renderIcons } from './ui/icons.js';
-import { lessonId, startLesson, chooseMode } from './course/lesson.js';
+import { lessonId, startLesson, chooseMode, teaching } from './course/lesson.js';
+import { LESSONS } from './course/lessons.js';
+import { me, accountMenu } from './lms/top-bar.js';
 import { isTeacher } from './lms/gate.js';
 
 const $ = (id) => document.getElementById(id);
@@ -911,6 +913,40 @@ function showWelcome() {
   };
   later.onclick = () => m.close();
 }
+
+// ======================================================================= Account
+
+// The learner's account menu at the right of the toolbar, and the logo going back to My lessons.
+// Not in teaching mode (it is recorded for videos), and not for anyone without a learner note on
+// this device, such as a teacher on teach.makershop.in.
+function setUpAccount() {
+  const who = !teaching && me();
+  if (!who) return;
+  const lesson = lessonId && LESSONS[lessonId];
+  const logOut = async () => {
+    const ok = await confirmBox('Your circuit stays saved in this browser. Download it with Save first if you want your own copy.', {
+      title: 'Log out?',
+      ok: 'Log out',
+      danger: true,
+    });
+    if (ok) location.href = '/learn.html#/logout';
+  };
+  const menu = accountMenu(who, {
+    logOut,
+    first: lesson ? [[`Back to Lesson ${lesson.number}`, `/learn.html#/${lessonId}`]] : [],
+    more: [['Home', '/']],
+  });
+  // Keys typed in the menu stay there: R would rotate a part, Delete would remove one.
+  menu.addEventListener('keydown', (e) => e.stopPropagation());
+  $('account').replaceChildren(menu);
+
+  const logo = document.querySelector('.topbar .logo');
+  const home = Object.assign(document.createElement('a'), { className: 'logo', href: '/learn.html#/', title: 'My lessons' });
+  home.setAttribute('aria-label', 'My lessons');
+  home.append(...logo.childNodes);
+  logo.replaceWith(home);
+}
+setUpAccount();
 
 // ======================================================================= Keyboard
 

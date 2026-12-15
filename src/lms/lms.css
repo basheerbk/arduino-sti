@@ -56,7 +56,7 @@ h3 { font-weight: 700; }
 .title h2 { margin: 0; }
 .title .muted { margin: 0; }
 .ring { flex: none; width: 46px; height: 46px; border-radius: 50%; display: grid; place-content: center; background: conic-gradient(var(--m) var(--p), var(--line) 0); }
-.ring i { width: 38px; height: 38px; border-radius: 50%; display: grid; place-content: center; background: #fff; font-style: normal; font-size: 11px; font-weight: 700; }
+.ring i { width: 38px; height: 38px; border-radius: 50%; display: grid; place-content: center; background: #fff; font-style: normal; font-size: 12px; font-weight: 700; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; padding: 4px 18px 18px; }
 .card { display: flex; flex-direction: column; gap: 6px; padding: 10px 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; color: inherit; text-decoration: none; transition: transform .18s, box-shadow .18s, border-color .18s; }
 .card:hover { transform: translateY(-3px); box-shadow: var(--lift); border-color: var(--m); }
@@ -65,14 +65,14 @@ h3 { font-weight: 700; }
 .thumb { position: relative; display: block; height: 140px; margin: 0 -4px 6px; border-radius: 12px; background: color-mix(in srgb, var(--m) 8%, #fff); }
 .thumb img { width: 100%; height: 100%; object-fit: contain; padding: 8px; }
 .thumb .tag { position: absolute; left: 8px; bottom: 8px; }
-.tag { font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--amber); color: var(--ink); }
+.tag { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--amber); color: var(--ink); }
 .num { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-content: center; font-size: 13px; font-weight: 800; background: color-mix(in srgb, var(--m, var(--teal)) 14%, #fff); color: var(--m, var(--teal)); }
 .done .num { background: #16803c; color: #fff; }
 .bar { display: block; height: 6px; border-radius: 999px; background: var(--line); overflow: hidden; margin: 8px 0 4px; }
 .bar i { display: block; height: 100%; background: var(--m, var(--teal)); }
 
 /* Lesson page */
-.back { color: var(--teal); text-decoration: none; font-weight: 700; font-size: 14px; }
+.back { display: inline-flex; align-items: center; min-height: 40px; color: var(--teal); text-decoration: none; font-weight: 700; font-size: 15px; }
 .only-narrow { display: inline-block; margin-bottom: 8px; }
 .side { display: none; }
 @media (min-width: 1000px) {

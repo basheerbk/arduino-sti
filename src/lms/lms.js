@@ -317,7 +317,7 @@ function accountBar() {
   remember(who);
   // On phones the bar has no room for the page links, so the menu carries them.
   const extra = [['Simulator', '/?practice']];
-  box.replaceChildren(accountMenu(who, { logOut: () => cloud.signOut(PROGRESS_KEY), extra }));
+  box.replaceChildren(accountMenu(who, { logOut: () => cloud.signOut(PROGRESS_KEY, '/'), extra }));
 }
 /** Marks Lessons as the page you are on, on the lesson list and every lesson. */
 function markPage(lessonsHere) {

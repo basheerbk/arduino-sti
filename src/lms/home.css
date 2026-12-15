@@ -91,8 +91,10 @@ em { font-style: normal; color: var(--teal); }
 .solid { text-align: center; color: #fff; background: #0f766e; }
 .solid p { margin: 0 0 24px; color: #d6f3ef; }
 .btn.white { background: #fff; border-color: #fff; color: #0b5f57; }
-.narrow details { margin-top: 12px; padding: 16px 20px; border: 1px solid var(--line); border-radius: 16px; }
-.narrow summary { font-weight: 700; cursor: pointer; }
+.narrow details { margin-top: 12px; border: 1px solid var(--line); border-radius: 16px; }
+/* The whole box opens it, not only the words. */
+.narrow summary { padding: 16px 20px; font-weight: 700; cursor: pointer; }
+.narrow details > p { margin-top: 0; padding: 0 20px 16px; }
 .narrow p { margin: 8px 0 0; color: var(--soft); }
 
 @media (max-width: 900px) {

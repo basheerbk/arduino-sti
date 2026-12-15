@@ -62,7 +62,11 @@ export function authPage(app, lesson) {
 /** Account setup after the first sign-in, and the place to change the name later. */
 export function welcomePage(app, done) {
   const { childName, ready } = cloud.account;
-  const name = Object.assign(h('input', 'field'), { name: 'learner', maxLength: 40, required: true, autocomplete: 'off', value: childName });
+  // The first time, the first name from Google is filled in ("joseph thomas" gives "Joseph").
+  const meta = cloud.account.user.user_metadata ?? {};
+  const google = (meta.given_name || meta.full_name || meta.name || '').trim().split(/\s+/)[0] ?? '';
+  const suggested = google && google.charAt(0).toUpperCase() + google.slice(1);
+  const name = Object.assign(h('input', 'field'), { name: 'learner', maxLength: 40, required: true, autocomplete: 'given-name', value: childName || suggested });
   const error = h('p', 'problem');
   const save = h('button', 'btn accent', ready ? 'Save' : 'Start learning');
   const form = h(

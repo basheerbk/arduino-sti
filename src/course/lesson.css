@@ -19,7 +19,7 @@
   background: var(--panel-2); border: 1px solid var(--border); border-radius: 12px;
 }
 .lesson-card:hover { border-color: var(--accent); }
-.num { font-size: 11px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--accent-2); }
+.num { font-size: 12px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--accent-2); }
 
 /* ================================================================ Lesson panel */
 .lesson { display: none; }
@@ -51,7 +51,8 @@ body.lesson-mode .pal-thumb { width: 64px; }
 .lesson-body > .btn { align-self: flex-start; }
 .lesson-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; }
 .lesson-dots { display: flex; flex-wrap: wrap; gap: 5px; }
-.lesson-dots .dot { width: 20px; height: 6px; padding: 0; border: none; border-radius: 3px; background: var(--panel-3); }
+/* A 6px bar, with a taller space around it to tap. */
+.lesson-dots .dot { box-sizing: border-box; width: 22px; height: 26px; padding: 10px 0; border: none; border-radius: 3px; background: var(--panel-3); background-clip: content-box; cursor: pointer; }
 .lesson-dots .dot.past { background: #1d6f73; }
 .lesson-dots .dot.active { background: var(--accent-2); }
 
