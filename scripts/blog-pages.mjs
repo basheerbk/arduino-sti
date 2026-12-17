@@ -139,7 +139,7 @@ export const blog = () => {
     },
     generateBundle() {
       const live = livePosts();
-      const urls = [['/'], ['/course.html'], ...(live.length ? [['/blog/']] : []), ...live.map((p) => [`/blog/${p.slug}/`, p.updated || p.date])];
+      const urls = [['/'], ['/ml/'], ['/course.html'], ['/ml/course.html'], ...(live.length ? [['/blog/']] : []), ...live.map((p) => [`/blog/${p.slug}/`, p.updated || p.date])];
       const source = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(([u, d]) => `  <url><loc>${SITE}${u}</loc>${d ? `<lastmod>${d}</lastmod>` : ''}</url>`).join('\n')}\n</urlset>\n`;
       this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source });
     },

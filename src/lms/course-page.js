@@ -12,7 +12,9 @@ document.getElementById('offer').replaceWith(
   Object.assign(offer({ ...course, start: course.learn, startText: 'Start the course →' }, { second: ['View the syllabus', '#lessons'] }), { id: 'offer' }),
 );
 
-const facts = [['Modules', modules.length], ['Lessons', lessons.length], ['Projects', 14], ['Level', 'Beginner'], ['Language', 'Malayalam'], ['Format', 'Self-paced']];
+// The Malayalam course page (/ml/course.html) is made from this one.
+const inMalayalam = document.documentElement.lang === 'ml';
+const facts = [['Modules', modules.length], ['Lessons', lessons.length], ['Projects', 14], ['Level', inMalayalam ? 'തുടക്കക്കാർക്ക്' : 'Beginner'], ['Language', 'Malayalam'], ['Format', inMalayalam ? 'സ്വന്തം വേഗത്തിൽ' : 'Self-paced']];
 document.getElementById('glance').append(...facts.map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, String(v)))));
 document.getElementById('count').textContent = lessons.length;
 

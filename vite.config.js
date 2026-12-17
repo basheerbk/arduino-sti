@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import { blog, blogInputs } from './scripts/blog-pages.mjs';
+import { mlPages, mlInputs } from './scripts/ml-pages.mjs';
 
 // The lesson handouts live in handouts/; the course pages link to them, so the built site needs them.
 const handouts = {
@@ -27,11 +28,11 @@ const frontPage = { name: 'front-page', configureServer: front, configurePreview
 // Pure static site: everything (including running the Arduino sketch) happens in the browser,
 // so `npm run build` → dist/ deploys as-is to Vercel or any static host.
 export default defineConfig({
-  plugins: [handouts, frontPage, blog()],
+  plugins: [handouts, frontPage, blog(), mlPages()],
   server: { port: 5173 },
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 1500,
-    rollupOptions: { input: { main: 'simulator.html', learn: 'learn.html', home: 'home.html', course: 'course.html', teach: 'teach/index.html', ...blogInputs() } },
+    rollupOptions: { input: { main: 'simulator.html', learn: 'learn.html', home: 'home.html', course: 'course.html', teach: 'teach/index.html', ...mlInputs(), ...blogInputs() } },
   },
 });

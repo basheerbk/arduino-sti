@@ -4,17 +4,23 @@ import { COURSES } from './courses.js';
 import { setUpHeader } from './site.js';
 import { offer } from './offer.js';
 
+/** The Malayalam home page (/ml/) is made from this one; its cards use each course's Malayalam. */
+const inMalayalam = document.documentElement.lang === 'ml';
+const say = (en, ml) => (inMalayalam && ml ? ml : en);
+/** In Malayalam, a course page link goes to its Malayalam page. */
+const local = (href) => (inMalayalam && href === '/course.html' ? '/ml/course.html' : href);
+
 setUpHeader();
 
 document.getElementById('courseList').append(
   ...COURSES.map((c) => {
     // Price and Enroll now, or Enrolled and Continue; View course until the price is known.
-    const open = c.href && offer({ ...c, trial: null }, { second: ['View course', c.href] });
+    const open = c.href && offer({ ...c, href: local(c.href), trial: null }, { second: ['View course', local(c.href)] });
     return h(
       'article',
       c.href ? 'offer' : 'offer planned',
       c.picture && Object.assign(h('img'), { src: c.picture, alt: '', loading: 'lazy' }),
-      h('div', null, c.href ? null : h('small', null, 'Coming soon'), h('h3', null, c.title), h('p', null, c.text), h('p', 'tags', ...c.facts.map((f) => h('span', null, f))), open),
+      h('div', null, c.href ? null : h('small', null, say('Coming soon', 'ഉടൻ വരുന്നു')), h('h3', null, c.title), h('p', null, say(c.text, c.ml?.text)), h('p', 'tags', ...c.facts.map((f, i) => h('span', null, say(f, c.ml?.facts[i])))), open),
     );
   }),
 );

@@ -140,3 +140,32 @@ em { font-style: normal; color: var(--teal); }
   .pill a { padding: 10px 22px; font-size: 17px; }
   .landing .who .btn { min-height: 52px; padding: 10px 30px; font-size: 17px; }
 }
+
+/* The language switch: English or Malayalam. */
+.landing .top { gap: 14px; }
+.lang { display: inline-flex; margin-left: auto; padding: 4px; border-radius: 999px; background: var(--tint); }
+.lang a { display: inline-flex; align-items: center; min-height: 34px; padding: 4px 14px; border-radius: 999px; color: var(--soft); font-size: 14px; font-weight: 700; text-decoration: none; }
+.lang a:hover { color: var(--ink); }
+.lang a[lang='ml'] { font-family: 'Noto Sans Malayalam', 'Nirmala UI', 'Malayalam Sangam MN', sans-serif; }
+.lang a[aria-current] { background: #fff; color: var(--teal); box-shadow: 0 1px 4px #0b23271f; }
+.landing .top nav.pill + .lang { margin-left: 0; }
+/* Malayalam runs longer and taller: a little more room between lines. */
+html[lang='ml'] .landing .sub, html[lang='ml'] .landing .lead, html[lang='ml'] .landing details p { line-height: 1.75; }
+html[lang='ml'] .landing .tagpill, html[lang='ml'] .landing .road span, html[lang='ml'] .landing .offer p { line-height: 1.65; }
+@media (min-width: 1100px) {
+  .lang a { min-height: 44px; padding: 6px 18px; font-size: 16px; }
+}
+@media (max-width: 600px) {
+  .landing .brand small { display: none; }
+  .lang a { padding: 4px 10px; font-size: 13px; }
+  .landing .who .btn { padding: 6px 14px; }
+}
+.lang .short { display: none; }
+.landing .who .btn { white-space: nowrap; }
+@media (max-width: 600px) {
+  .lang .long { display: none; }
+  .lang .short { display: inline; }
+  .landing .top { gap: 8px; padding-left: 14px; padding-right: 14px; }
+  .landing .brand b { font-size: 17px; }
+}
+.landing .top nav.lang { gap: 0; flex-wrap: nowrap; }

@@ -2,7 +2,6 @@
 // handout and quiz. Progress is kept in this browser only; there are no accounts.
 import { MODULE_1 } from '../course/module-1.js';
 import { MORE } from '../course/more-lessons.js';
-import { cards } from '../course/blocks.js';
 import { h } from '../ui/dialogs.js';
 import { VIDEOS, QUIZZES } from './videos.js';
 import { BRAND } from './brand.js';
@@ -14,6 +13,7 @@ import { accountMenu, remember, me } from './top-bar.js';
 import { teachSite, teachUrl } from './teach-site.js';
 import { authPage, welcomePage, privacyPage, payPage, goOn } from './auth-pages.js';
 import { icon } from '../ui/icons.js';
+import { notes } from './notes.js';
 
 const LESSONS = Object.entries({ ...MORE, ...MODULE_1 })
   .map(([id, l]) => ({ id, module: 'Module 1', ...l }))
@@ -275,9 +275,7 @@ function lessonPage(lesson) {
     app.querySelector('.side').replaceWith(sidebar(lesson));
   };
   paint();
-  const list = (title, items, tag = 'ul') => h('section', 'panel', h('h2', null, title), h(tag, null, ...items.map((t) => rich('li', t))));
-  const handout = link('btn ghost', `/handouts/lesson-${pad(lesson.number)}.pdf`, glyph('download'), 'Handout (PDF)');
-  handout.target = '_blank';
+  const pdf = `/handouts/lesson-${pad(lesson.number)}.pdf`;
   const challenge = h('div', 'levels', ...['Easy', 'Medium', 'Hard'].map((name, k) => h('section', `panel ${name.toLowerCase()}`, h('h2', null, name), h('p', null, lesson.challenge[k]))));
   app.className = 'lesson';
   tint(app, lesson.module);
@@ -291,9 +289,9 @@ function lessonPage(lesson) {
       h('h1', null, lesson.headline),
       h('p', 'lead', lesson.lead),
       player(lesson),
-      h('div', 'actions', link('btn', `/?class=${lesson.id}`, glyph('chip'), 'Build it in the simulator'), handout, mark, onward),
+      h('div', 'actions', link('btn', `/?class=${lesson.id}`, glyph('chip'), 'Build it in the simulator'), mark, onward),
       tabs([
-        ['Notes', h('div', 'columns', list('You will learn to', lesson.goals), list('You need', (lesson.parts ?? cards(lesson)).map((p) => p[1])))],
+        ['Notes', notes(lesson, pdf)],
         ['Quiz', quiz(lesson)],
         ['Challenge', challenge],
       ]),
