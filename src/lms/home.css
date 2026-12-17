@@ -146,7 +146,7 @@ em { font-style: normal; color: var(--teal); }
 .lang { display: inline-flex; margin-left: auto; padding: 4px; border-radius: 999px; background: var(--tint); }
 .lang a { display: inline-flex; align-items: center; min-height: 34px; padding: 4px 14px; border-radius: 999px; color: var(--soft); font-size: 14px; font-weight: 700; text-decoration: none; }
 .lang a:hover { color: var(--ink); }
-.lang a[lang='ml'] { font-family: 'Noto Sans Malayalam', 'Nirmala UI', 'Malayalam Sangam MN', sans-serif; }
+.lang a[lang='ml'] { font-family: 'Noto Sans Malayalam Variable', 'Noto Sans Malayalam', 'Nirmala UI', 'Malayalam Sangam MN', sans-serif; }
 .lang a[aria-current] { background: #fff; color: var(--teal); box-shadow: 0 1px 4px #0b23271f; }
 .landing .top nav.pill + .lang { margin-left: 0; }
 /* Malayalam runs longer and taller: a little more room between lines. */

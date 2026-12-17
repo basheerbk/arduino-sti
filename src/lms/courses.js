@@ -12,8 +12,8 @@ export const COURSES = [
     text: 'Start from zero. Learn circuits, sensors, displays and motors with the Arduino Uno, and finish with smart devices of your own.',
     facts: ['31 lessons', '14 projects', 'Beginner', 'Malayalam'],
     ml: {
-      text: 'Zero-യിൽ നിന്ന് തുടങ്ങാം. Arduino Uno ഉപയോഗിച്ച് circuits, sensors, displays, motors എന്നിവ പഠിക്കാം. അവസാനം സ്വന്തമായി smart devices ഉണ്ടാക്കാം.',
-      facts: ['31 lessons', '14 projects', 'തുടക്കക്കാർക്ക്', 'Malayalam'],
+      text: 'ആദ്യം മുതൽ തുടങ്ങാം. Arduino Uno ഉപയോഗിച്ച് circuit, sensor, display, motor എന്നിവ പഠിക്കാം. അവസാനം സ്വന്തമായി smart ഉപകരണങ്ങൾ ഉണ്ടാക്കാം.',
+      facts: ['31 lessons', '14 projects', 'തുടക്കക്കാർക്ക്', 'മലയാളം'],
     },
     picture: '/brand/art/module-1.webp',
     href: '/course.html',
@@ -23,7 +23,7 @@ export const COURSES = [
     text: 'Connect your projects to Wi-Fi, control them from a phone and see their readings from anywhere.',
     facts: ['After Arduino Foundations'],
     ml: {
-      text: 'നിങ്ങളുടെ projects Wi-Fi-യിലേക്ക് connect ചെയ്യാം, phone-ൽ നിന്ന് control ചെയ്യാം, readings എവിടെ നിന്നും കാണാം.',
+      text: 'Projects Wi-Fi-യുമായി ബന്ധിപ്പിക്കാം, phone-ൽ നിന്ന് നിയന്ത്രിക്കാം, അളക്കുന്ന വിവരങ്ങൾ എവിടെയിരുന്നും കാണാം.',
       facts: ['Arduino Foundations-ന് ശേഷം'],
     },
   },

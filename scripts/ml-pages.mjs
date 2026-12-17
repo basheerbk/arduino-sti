@@ -13,14 +13,14 @@ export const ML_PAGES = {
   'ml/index.html': {
     from: 'home.html',
     path: '/ml/',
-    title: 'Arduino-ഉം Electronics-ഉം Malayalam-ൽ പഠിക്കാം · MakerShop',
-    description: 'Arduino-ഉം electronics-ഉം Malayalam-ൽ പഠിക്കാം. ഏതു പ്രായത്തിലുള്ള തുടക്കക്കാർക്കും practical courses, browser-ൽ run ആകുന്ന circuit simulator-ഉം.',
+    title: 'Arduino-ഉം Electronics-ഉം മലയാളത്തിൽ പഠിക്കാം · MakerShop',
+    description: 'Arduino-ഉം electronics-ഉം മലയാളത്തിൽ ചെയ്തുനോക്കി പഠിക്കാം. ഏതു പ്രായക്കാർക്കും തുടക്കം മുതൽ, browser-ൽ പ്രവർത്തിക്കുന്ന circuit simulator-ഓടു കൂടി.',
   },
   'ml/course.html': {
     from: 'course.html',
     path: '/ml/course.html',
-    title: 'Arduino Course Malayalam-ൽ, തുടക്കക്കാർക്ക് · MakerShop',
-    description: 'Arduino zero-യിൽ നിന്ന് Malayalam-ൽ പഠിക്കാം: circuits, sensors, displays, motors, code. 31 lessons, 14 projects, browser-ൽ ഒരു simulator-ഉം.',
+    title: 'തുടക്കക്കാർക്കുള്ള Arduino Course, മലയാളത്തിൽ · MakerShop',
+    description: 'Arduino മലയാളത്തിൽ ആദ്യം മുതൽ പഠിക്കാം: circuit, sensor, display, motor, code. 31 lessons, 14 projects, ഒപ്പം browser-ൽ ഒരു simulator-ഉം.',
   },
 };
 

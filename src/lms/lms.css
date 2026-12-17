@@ -1,4 +1,5 @@
 @import '@fontsource-variable/plus-jakarta-sans';
+@import '@fontsource-variable/noto-sans-malayalam';
 
 /* Brand: deep teal and spark teal, one warm amber for the main action. */
 :root {
@@ -7,7 +8,7 @@
   --lift: 0 1px 2px #0b23270d, 0 8px 24px #0b23270f;
 }
 * { box-sizing: border-box; }
-[lang='ml'] { font-family: 'Plus Jakarta Sans Variable', 'Noto Sans Malayalam', 'Nirmala UI', 'Malayalam Sangam MN', sans-serif; letter-spacing: 0; }
+[lang='ml'], html[lang='ml'] body { font-family: 'Plus Jakarta Sans Variable', 'Noto Sans Malayalam Variable', 'Noto Sans Malayalam', 'Nirmala UI', 'Malayalam Sangam MN', sans-serif; letter-spacing: 0; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 'Plus Jakarta Sans Variable', 'Segoe UI', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
 :focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
 .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 20px; background: var(--deep); }
