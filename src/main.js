@@ -1,6 +1,6 @@
 import '@wokwi/elements';
 import { CATALOG, PALETTE, createPartElement } from './parts/catalog.js';
-import { Editor, WIRE_COLORS } from './editor/editor.js';
+import { Editor, WIRE_COLORS, cleanProject } from './editor/editor.js';
 import { buildNetlist } from './circuit/netlist.js';
 import { BOARDS, boardPart, currentBoard, setBoard } from './boards.js';
 import { Engine } from './sim/engine.js';
@@ -409,15 +409,17 @@ function save() {
   }, 300);
 }
 
+/** Opens a project. It may come from a share link or a file, so only checked parts and wires are used. */
 async function loadProject(p, name) {
-  setBoard(boardPart(p)?.type); // before the code goes in, so it is checked for this board
+  const circuit = cleanProject(p);
+  setBoard(boardPart(circuit)?.type); // before the code goes in, so it is checked for this board
   clearTimeout(saveTimer);
   if (engine) stop();
-  projectName.value = p.name ?? name ?? 'Untitled project';
-  code.value = p.code ?? EMPTY_SKETCH;
+  projectName.value = (typeof p?.name === 'string' ? p.name : name ?? 'Untitled project').slice(0, 100);
+  code.value = typeof p?.code === 'string' ? p.code : EMPTY_SKETCH;
   runtimeProblem = null;
   clearSerial();
-  await editor.load({ parts: p.parts, wires: p.wires });
+  await editor.load(circuit);
   requestAnimationFrame(() => editor.fit());
   dirty = false;
   save();

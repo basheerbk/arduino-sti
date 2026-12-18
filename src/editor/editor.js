@@ -11,6 +11,64 @@ let uid = 0;
 const newId = (prefix) => `${prefix}${Date.now().toString(36)}${(uid++).toString(36)}`;
 const snap = (v, g = PITCH) => Math.round(v / g) * g;
 
+// ---------- checking a project that comes from outside (share link, file, saved copy, lesson)
+
+// Part ids are joined to pin names with ':', and wire ids go into a quoted CSS selector, so no ':', quotes or brackets.
+const ID = /^[\w.+-]{1,64}$/;
+const HEX = /^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/i;
+const MAX_PARTS = 300;
+const MAX_WIRES = 1000;
+const MAX_POINTS = 200;
+const num = (v, fallback = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
+const choice = (o) => (Array.isArray(o) ? o[0] : o); // select options are values or [value, label]
+
+/** A part setting as its control allows (a number in range, one of the choices, a tick), else undefined. */
+function cleanProp(ctl, v) {
+  if (ctl.type === 'range') return typeof v === 'number' && Number.isFinite(v) ? Math.min(ctl.max, Math.max(ctl.min, v)) : undefined;
+  if (ctl.type === 'checkbox') return typeof v === 'boolean' ? v : undefined;
+  if (ctl.type === 'select') return ctl.options.map(choice).find((o) => String(o) === String(v));
+  return undefined;
+}
+
+/**
+ * The project with only what the editor can show safely: known part types, settings their controls
+ * allow, wires between parts that exist, hex colours and numeric bend points. Values such as a wire's
+ * colour or a sensor reading end up in SVG markup, so nothing else gets through.
+ */
+export function cleanProject(project) {
+  const parts = [];
+  const ids = new Set();
+  for (const p of (Array.isArray(project?.parts) ? project.parts : []).slice(0, MAX_PARTS)) {
+    const def = p && typeof p.type === 'string' && Object.hasOwn(CATALOG, p.type) ? CATALOG[p.type] : null;
+    if (!def || typeof p.id !== 'string' || !ID.test(p.id) || ids.has(p.id)) continue;
+    ids.add(p.id);
+    const props = {};
+    const given = p.props && typeof p.props === 'object' ? p.props : {};
+    for (const ctl of [...(def.props ?? []), ...(def.live ?? [])]) {
+      const v = Object.hasOwn(given, ctl.key) ? cleanProp(ctl, given[ctl.key]) : undefined;
+      if (v !== undefined) props[ctl.key] = v;
+    }
+    parts.push({ id: p.id, type: p.type, x: num(p.x), y: num(p.y), rot: ((Math.round(num(p.rot) / 90) * 90) % 360 + 360) % 360, props });
+  }
+
+  const end = (e) => e && typeof e.part === 'string' && ids.has(e.part) && typeof e.pin === 'string' && e.pin.length <= 24;
+  const wires = [];
+  const wireIds = new Set();
+  for (const w of (Array.isArray(project?.wires) ? project.wires : []).slice(0, MAX_WIRES)) {
+    if (!w || !end(w.from) || !end(w.to)) continue;
+    const id = typeof w.id === 'string' && ID.test(w.id) && !wireIds.has(w.id) ? w.id : newId('w');
+    wireIds.add(id);
+    const points = (Array.isArray(w.points) ? w.points : [])
+      .filter((pt) => Array.isArray(pt) && pt.length === 2 && pt.every((c) => typeof c === 'number' && Number.isFinite(c)))
+      .slice(0, MAX_POINTS)
+      .map(([x, y]) => [x, y]);
+    const wire = { id, from: { part: w.from.part, pin: w.from.pin }, to: { part: w.to.part, pin: w.to.pin }, color: typeof w.color === 'string' && HEX.test(w.color) ? w.color : WIRE_COLORS[0], points };
+    if (w.route === 'hv' || w.route === 'vh' || w.route === true || (typeof w.route === 'number' && Number.isFinite(w.route))) wire.route = w.route;
+    wires.push(wire);
+  }
+  return { parts, wires };
+}
+
 export class Editor {
   constructor(canvas, { onChange, onSelect, onInteract, onHover } = {}) {
     this.canvas = canvas;
@@ -45,6 +103,7 @@ export class Editor {
   // ---------------------------------------------------------------- Project
 
   load(project, { keepHistory = false } = {}) {
+    project = cleanProject(project);
     this.cancelWire();
     this.partsLayer.innerHTML = '';
     this.elements.clear();
@@ -442,11 +501,17 @@ export class Editor {
       const g = document.createElementNS(SVG_NS, 'g');
       g.setAttribute('class', `wire${this.selection?.id === w.id ? ' selected' : ''}`);
       g.dataset.wire = w.id;
-      g.innerHTML = `<polyline class="wire-hit" points="${str}"/>
-        <polyline class="wire-shadow" points="${str}"/>
-        <polyline class="wire-line" points="${str}" stroke="${w.color}"/>
-        <circle cx="${pts[0][0]}" cy="${pts[0][1]}" r="2.2" fill="${w.color}"/>
-        <circle cx="${pts.at(-1)[0]}" cy="${pts.at(-1)[1]}" r="2.2" fill="${w.color}"/>`;
+      // Built with setAttribute, never markup: the colour and points come from the project.
+      const add = (tag, attrs) => {
+        const el = document.createElementNS(SVG_NS, tag);
+        for (const k in attrs) el.setAttribute(k, attrs[k]);
+        g.append(el);
+      };
+      add('polyline', { class: 'wire-hit', points: str });
+      add('polyline', { class: 'wire-shadow', points: str });
+      add('polyline', { class: 'wire-line', points: str, stroke: w.color });
+      add('circle', { cx: pts[0][0], cy: pts[0][1], r: 2.2, fill: w.color });
+      add('circle', { cx: pts.at(-1)[0], cy: pts.at(-1)[1], r: 2.2, fill: w.color });
       frag.append(g);
     }
     this.wireLayer.replaceChildren(frag);
@@ -715,7 +780,7 @@ export class Editor {
     c.addEventListener('drop', (e) => {
       e.preventDefault();
       const type = e.dataTransfer.getData('text/part-type');
-      if (!type || this.locked || !CATALOG[type]) return;
+      if (!type || this.locked || !Object.hasOwn(CATALOG, type)) return;
       const w = this.toWorld(e.clientX, e.clientY);
       this.addPart(type, w.x, w.y);
     });
