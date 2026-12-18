@@ -4,6 +4,11 @@ import { COURSES } from './courses.js';
 import { setUpHeader } from './site.js';
 import { offer } from './offer.js';
 
+// Circuits shared before the simulator had its own address (/#p=...) open there, and /home.html shows as /.
+// These ran inline in home.html; the site's Content-Security-Policy allows no inline scripts.
+if (location.hash.startsWith('#p=')) location.replace(`/?practice${location.hash}`);
+if (location.pathname === '/home.html') history.replaceState(null, '', `/${location.search}${location.hash}`);
+
 /** The Malayalam home page (/ml/) is made from this one; its cards use each course's Malayalam. */
 const inMalayalam = document.documentElement.lang === 'ml';
 const say = (en, ml) => (inMalayalam && ml ? ml : en);

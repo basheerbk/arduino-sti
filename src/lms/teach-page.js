@@ -9,6 +9,9 @@ import { lessons, modules, ABOUT, TINTS } from './site.js';
 import { BRAND } from './brand.js';
 import { VIDEOS } from './videos.js';
 
+// An internal tool: it opens only at teach.makershop.in (and on this computer while building).
+if (!/^(teach\.makershop\.in|localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) location.replace(`https://teach.makershop.in/teach/${location.hash}`);
+
 const $ = (id) => document.getElementById(id);
 for (const e of document.querySelectorAll('[data-name]')) e.textContent = BRAND.name;
 if (location.hostname === 'teach.makershop.in') history.replaceState(null, '', `/${location.hash}`);
