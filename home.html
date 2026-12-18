@@ -2,9 +2,8 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <!-- This page is the plain address (see vercel.json). Shared circuits, /#p=..., open in the simulator. -->
-    <script>if (location.hash.startsWith('#p=')) location.replace('/?practice' + location.hash);</script>
-    <script>if (location.pathname === '/home.html') history.replaceState(null, '', '/' + location.search + location.hash);</script>
+    <!-- This page is the plain address (see vercel.json). Shared circuits, /#p=..., open in the simulator (home.js).
+         No inline scripts: the site's Content-Security-Policy refuses them (deploy/nginx/makershop-common.conf). -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Learn Arduino and electronics in Malayalam. Hands-on courses for beginners of any age, with a circuit simulator that runs in your browser." />
     <meta name="theme-color" content="#0B3B40" />

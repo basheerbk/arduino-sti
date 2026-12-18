@@ -13,6 +13,9 @@ import { LESSONS } from './course/lessons.js';
 import { me, accountMenu } from './lms/top-bar.js';
 import { isTeacher } from './lms/gate.js';
 
+// The tab's own title; the page's <title> keeps the site's name for sharing apps (see simulator.html).
+document.title = 'Simulator · MakerShop';
+
 const $ = (id) => document.getElementById(id);
 // A lesson keeps its own saved work, so it never overwrites the free-practice project.
 const STORAGE_KEY = lessonId ? `uno-sim-lesson-${lessonId}` : 'uno-sim-project-v2';
