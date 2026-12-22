@@ -67,3 +67,8 @@
   .builds, .skills, .chain { grid-template-columns: minmax(0, 1fr); }
   .unit .inside { padding-left: 18px; }
 }
+
+/* Teacher and admin logins: Google first, then a line, then email and password. */
+.login-card .btn.google { margin-bottom: 4px; }
+.login-card .or { display: flex; align-items: center; gap: 12px; margin: 14px 0; color: var(--soft); font-size: 13px; }
+.login-card .or::before, .login-card .or::after { content: ''; flex: 1; height: 1px; background: var(--line); }

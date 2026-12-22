@@ -1,5 +1,5 @@
 // The teachers' page: /teach, and the front page of teach.makershop.in (see vercel.json).
-// First the login, with an email and password given out in Supabase; then the lessons and class progress.
+// First the login, with Google or with an email and password given out in Supabase; then the lessons and class progress.
 // gate.js sends anyone who opens the teaching window without logging in back here.
 import { PROGRESS_KEY, TEACHER_KEY, LAST_TAUGHT_KEY } from './config.js';
 import { h } from '../ui/dialogs.js';
@@ -14,13 +14,18 @@ if (!/^(teach\.makershop\.in|localhost|127\.0\.0\.1|\[::1\])$/.test(location.hos
 
 const $ = (id) => document.getElementById(id);
 for (const e of document.querySelectorAll('[data-name]')) e.textContent = BRAND.name;
-if (location.hostname === 'teach.makershop.in') history.replaceState(null, '', `/${location.hash}`);
+// Back from Google, the sign-in code (or why it failed) is in the address: Supabase reads it in start(),
+// so the address is tidied only after that.
+const back = new URLSearchParams(location.search);
+const failed = back.get('error_description');
+const tidy = () => location.hostname === 'teach.makershop.in' && history.replaceState(null, '', `/${location.hash}`);
+if (!back.has('code')) tidy();
 
 // ---------------------------------------------------------------- Login
 
 const form = document.querySelector('.login-card');
 const { email, password } = form.elements;
-const send = form.querySelector('.btn');
+const send = form.querySelector('button.accent');
 const problem = form.querySelector('.problem');
 $('show').onchange = (e) => (password.type = e.target.checked ? 'text' : 'password');
 
@@ -29,6 +34,10 @@ const WHY = {
   email_not_confirmed: 'This account is not confirmed yet. Confirm it in Supabase.',
   over_request_rate_limit: 'Too many tries. Wait a few minutes, then try again.',
 };
+
+// Any Google account can sign in, but only one on the teacher list gets the lessons (see the end of this file).
+$('google').onclick = () =>
+  cloud.teacherGoogle().then(({ error }) => error && (problem.textContent = 'Could not open Google sign-in. Try again.'));
 
 form.onsubmit = async (e) => {
   e.preventDefault();
@@ -97,9 +106,14 @@ function showDesk() {
 }
 
 cloud.start(() => {}).then(
-  () => {
+  async () => {
+    tidy();
     if (cloud.account.teacher) return showDesk();
     $('login').hidden = false;
+    if (cloud.account.user) {
+      problem.textContent = `${cloud.account.user.email} is not a teacher account.`;
+      await cloud.leave();
+    } else if (failed) problem.textContent = `Google sign-in did not finish: ${failed}`;
     email.focus();
   },
   () => {

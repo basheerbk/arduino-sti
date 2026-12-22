@@ -61,8 +61,3 @@
   .admin .tabs a { padding: 6px 12px; font-size: 14px; }
   .panel { padding: 16px; }
 }
-
-/* Login: Google first, then a line, then email and password. */
-.admin .login-card .btn.google { margin-bottom: 4px; }
-.admin .or { display: flex; align-items: center; gap: 12px; margin: 14px 0; color: var(--soft); font-size: 13px; }
-.admin .or::before, .admin .or::after { content: ''; flex: 1; height: 1px; background: var(--line); }

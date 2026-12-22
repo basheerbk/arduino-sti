@@ -112,6 +112,18 @@ export async function teacherSignIn(email, password) {
   return false;
 }
 
+/** Teachers can also use Google. Google sends them back to the teachers' page, and start() checks
+    the teacher list there, as for a password login (teach-page.js signs out anyone not on it). */
+export const teacherGoogle = () =>
+  db.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: `${location.origin}/teach/` } });
+
+/** Ends the sign-in on this device only, without touching progress (for an account that is not a teacher). */
+export async function leave() {
+  await db.auth.signOut({ scope: 'local' });
+  account.user = null;
+  localStorage.removeItem(TEACHER_KEY);
+}
+
 /** Signs out and forgets the progress on this computer, so the next person starts clean.
     If the latest progress cannot be saved, nothing is deleted unless the person says so: then it
     resolves false and stays signed in. Afterwards it reloads, or opens `to` if given. */
