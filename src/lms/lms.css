@@ -225,6 +225,13 @@ th, td { padding: 10px 8px; text-align: left; border-bottom: 1px solid var(--lin
 .setup { max-width: 480px; margin: 20px auto; }
 .setup .field { text-align: left; }
 .setup .heading { display: block; margin: 14px 0 0; padding: 0; border: 0; background: none; font-weight: 700; }
+.setup .heading small { font-weight: 400; }
+.setup p a { color: var(--teal); font-weight: 600; }
+.setup select.field { width: 100%; }
+.setup .field.age { max-width: 120px; }
+.setup .guardian { display: flex; gap: 10px; align-items: flex-start; margin: 6px 0 0; padding: 12px 14px; border: 1px solid #f1d39a; border-radius: 12px; background: #fff8e9; font-weight: 600; }
+.setup .guardian[hidden] { display: none; }
+.setup .guardian input { margin-top: 3px; }
 
 /* Profile page */
 .profile { max-width: 760px; margin: 0 auto; }
@@ -316,7 +323,10 @@ th, td { padding: 10px 8px; text-align: left; border-bottom: 1px solid var(--lin
 }
 
 /* ---- Lesson notes: the handout on screen ---- */
-.notes { display: grid; gap: 14px; margin-top: 14px; counter-reset: note; }
+.notes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 14px; counter-reset: note; }
+/* A grid item grows to fit its widest child unless told not to: without this, a 520px diagram
+   stretched the notes past a phone screen and the page zoomed out. The diagram scrolls instead. */
+.notes > *, .notes .note, .notes .pair > *, .notes .build-grid > * { min-width: 0; }
 .notes-head, .notes-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding: 16px 20px; border-radius: 18px; }
 .notes-head { color: #fff; background: radial-gradient(120% 160% at 100% 0, #146b6b 0, var(--deep) 60%); position: relative; overflow: hidden; }
 .notes-head b { display: block; font-size: 19px; letter-spacing: -.01em; }
@@ -332,7 +342,7 @@ th, td { padding: 10px 8px; text-align: left; border-bottom: 1px solid var(--lin
 .note li { margin: 5px 0; }
 .note li::marker { color: var(--teal); font-weight: 700; }
 .note b { color: var(--deep); }
-.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 14px; }
 .note .pair { gap: 12px; }
 .note.story { background: linear-gradient(120deg, #fff8e9, #fff); border-color: #f4e0b4; font-size: 17px; }
 .note.story > h2::before { background: #ffecc2; color: #8a5a00; }
@@ -342,6 +352,16 @@ ul.ticks li, ul.kit-list li { position: relative; padding-left: 30px; }
 ul.ticks li::before { content: ''; position: absolute; left: 0; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: #e3f6e8 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23136b32' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 5 5 9-10'/%3E%3C/svg%3E") center / 12px no-repeat; }
 ul.kit-list li::before { content: ''; position: absolute; left: 4px; top: 8px; width: 11px; height: 11px; border-radius: 3px; border: 2px solid var(--teal); }
 .diagram { overflow-x: auto; padding: 12px 14px; border: 1px solid #cfe3e1; border-radius: 14px; background: #fff; }
+/* When a diagram is wider than the screen (phones), a soft shadow shows at the side that has more:
+   the white covers move with the content, the shadows stay at the edges. */
+.diagram {
+  background:
+    linear-gradient(to right, #fff 30%, #fff0) left center / 28px 100% no-repeat local,
+    linear-gradient(to left, #fff 30%, #fff0) right center / 28px 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, #0b232733, #0b232700) left center / 12px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, #0b232733, #0b232700) right center / 12px 100% no-repeat scroll,
+    #fff;
+}
 .diagram svg { display: block; min-width: 520px; max-width: 760px; margin: 0 auto; }
 .box .diagram { padding: 4px 6px; border: 0; background: none; }
 .box .diagram svg { min-width: 0; }
@@ -364,5 +384,5 @@ ul.kit-list li::before { content: ''; position: absolute; left: 4px; top: 8px; w
   .build-grid { grid-template-columns: minmax(0, 1fr); }
   .note { padding: 16px; }
   .note.story, .note.see { font-size: 16px; }
-  .code pre { font-size: 12.5px; }
+  .code pre { font-size: 12.5px; padding-top: 50px; } /* room for the Copy button above the first line */
 }

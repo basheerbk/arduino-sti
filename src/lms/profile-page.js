@@ -3,6 +3,7 @@ import { h } from '../ui/dialogs.js';
 import * as cloud from './account.js';
 import { next } from './auth-pages.js';
 import { LOW_DATA_KEY } from './config.js';
+import { typeName } from './about.js';
 
 const link = (cls, href, ...kids) => Object.assign(h('a', cls, ...kids), { href });
 
@@ -97,7 +98,7 @@ function deleteBox(progressKey) {
 
 /** `done` and `total` count lessons; `up` is the next lesson to open. */
 export function profilePage(app, { done, total, up, progressKey }) {
-  const { user, childName, teacher } = cloud.account;
+  const { user, childName, teacher, about } = cloud.account;
   const meta = user.user_metadata ?? {};
   const since = new Date(user.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
   const edit = link('btn ghost', '#/welcome', 'Edit');
@@ -133,6 +134,9 @@ export function profilePage(app, { done, total, up, progressKey }) {
         'panel',
         h('h2', null, 'Your details'),
         row('First name', childName || 'Not set', edit),
+        row('I am a', typeName(about.type) || 'Not set'),
+        row('Age', about.age ? String(about.age) : 'Not set'),
+        row('School, college or workplace', about.institution || 'Not given'),
         row('Language', 'Lessons are taught in Malayalam. Notes and code are in simple English.'),
       ),
       h(

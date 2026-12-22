@@ -1,12 +1,13 @@
 // Google sign-in and saved progress, through Supabase (config.js).
 import { SUPABASE_URL, SUPABASE_KEY, SETUP_KEY, TEACHER_KEY } from './config.js';
 import { merge, toRows } from './sync.js';
+import { NOTICE } from './about.js';
 import { forget } from './top-bar.js';
 
 /** True only once the project says Google sign-in is on, so a half-finished setup locks nothing. */
 export let enabled = false;
 /** `ready` is true once a first name is on record. */
-export const account = { user: null, childName: '', ready: false, teacher: false, paid: false, owned: new Set() };
+export const account = { user: null, childName: '', about: {}, ready: false, teacher: false, paid: false, owned: new Set() };
 /** What the payment server says. Off until it has its keys and a price, and then nothing is locked.
     `courses` is every shown course with its price in rupees (0 = free). */
 export const payments = { on: false, rupees: 0, test: false, courses: [] };
@@ -46,16 +47,19 @@ export async function start(onData) {
   const id = account.user.id;
   const [rows, profile, teacher, bought] = await Promise.all([
     db.from('progress').select('*').eq('user_id', id).then(check),
-    db.from('profiles').select('child_name').eq('user_id', id).maybeSingle().then(check),
+    db.from('profiles').select('child_name, learner_type, age, institution, guardian_ok').eq('user_id', id).maybeSingle().then(check),
     db.from('teachers').select('user_id').eq('user_id', id).maybeSingle().then(check),
     db.from('purchases').select('course_id').eq('user_id', id).eq('status', 'paid').then(check),
   ]);
   account.owned = new Set(bought.map((b) => b.course_id));
   account.paid = account.owned.has(COURSE);
   account.childName = profile?.child_name ?? '';
+  account.about = { type: profile?.learner_type ?? '', age: profile?.age ?? null, institution: profile?.institution ?? '', guardian: Boolean(profile?.guardian_ok) };
   account.teacher = Boolean(teacher);
   localStorage.setItem(TEACHER_KEY, teacher ? '1' : '0');
-  markReady(Boolean(profile?.child_name));
+  // Set up means all the required answers are in. Accounts made before the "about you" questions
+  // see the setup screen once more, with their name already filled in.
+  markReady(Boolean(profile?.child_name && profile.learner_type && profile.age));
   onData(rows);
 }
 
@@ -145,10 +149,22 @@ function markReady(ready) {
   else localStorage.removeItem(SETUP_KEY);
 }
 
-/** Saves the first name from the setup screen. */
-export async function saveSetup({ name }) {
-  check(await db.from('profiles').upsert({ user_id: account.user.id, child_name: name, updated_at: new Date().toISOString() }));
+/** Saves the setup screen: the first name and the "about you" answers (institution may be empty). */
+export async function saveSetup({ name, type, age, institution, guardian }) {
+  check(
+    await db.from('profiles').upsert({
+      user_id: account.user.id,
+      child_name: name,
+      learner_type: type,
+      age,
+      institution: institution || null,
+      guardian_ok: guardian,
+      notice_version: NOTICE,
+      updated_at: new Date().toISOString(),
+    }),
+  );
   account.childName = name;
+  account.about = { type, age, institution, guardian };
   markReady(true);
 }
 

@@ -3,6 +3,7 @@ import { h } from '../ui/dialogs.js';
 import * as cloud from './account.js';
 import { priceTag } from './offer.js';
 import { BRAND } from './brand.js';
+import { TYPES, ADULT } from './about.js';
 
 const a = (className, href, text) => Object.assign(h('a', className, text), { href });
 
@@ -60,32 +61,50 @@ export function authPage(app, lesson) {
   );
 }
 
-/** Account setup after the first sign-in, and the place to change the name later. */
+/** Account setup after the first sign-in, and the place to change the answers later. */
 export function welcomePage(app, done) {
-  const { childName, ready } = cloud.account;
+  const { childName, ready, about } = cloud.account;
   // The first time, the first name from Google is filled in ("joseph thomas" gives "Joseph").
   const meta = cloud.account.user.user_metadata ?? {};
   const google = (meta.given_name || meta.full_name || meta.name || '').trim().split(/\s+/)[0] ?? '';
   const suggested = google && google.charAt(0).toUpperCase() + google.slice(1);
   const name = Object.assign(h('input', 'field'), { name: 'learner', maxLength: 40, required: true, autocomplete: 'given-name', value: childName || suggested });
+  const type = h('select', 'field', Object.assign(h('option', null, 'Choose one'), { value: '' }), ...TYPES.map(([key, label]) => Object.assign(h('option', null, label), { value: key })));
+  Object.assign(type, { name: 'type', required: true, value: about.type ?? '' });
+  const age = Object.assign(h('input', 'field age'), { name: 'age', type: 'number', inputMode: 'numeric', min: 5, max: 99, step: 1, required: true, value: about.age ?? '' });
+  const place = Object.assign(h('input', 'field'), { name: 'institution', maxLength: 80, autocomplete: 'organization', value: about.institution ?? '' });
+  const guardian = Object.assign(h('input'), { type: 'checkbox', name: 'guardian', checked: about.guardian });
+  const guardianBox = h('label', 'check guardian', guardian, h('span', null, 'A parent or guardian knows I am learning here and agrees.'));
   const error = h('p', 'problem');
   const save = h('button', 'btn accent', ready ? 'Save' : 'Start learning');
+  const notice = Object.assign(h('a', null, 'privacy notice'), { href: '/learn.html#/privacy', target: '_blank', rel: 'noopener' });
   const form = h(
     'form',
     'panel setup',
-    h('h1', null, ready ? 'Your name' : 'Set up your account'),
+    h('h1', null, ready ? 'Your details' : 'Set up your account'),
     h('p', 'muted', cloud.account.user.email ?? ''),
     h('label', 'heading', 'First name', name),
     h('p', 'muted', 'A teacher sees it next to the lessons you finish.'),
+    h('label', 'heading', 'I am a', type),
+    h('label', 'heading', 'Age', age),
+    guardianBox,
+    h('label', 'heading', 'School, college or workplace ', h('small', 'muted', '(optional)'), place),
+    h('p', 'muted', 'Saving means you agree to the ', notice, '.'),
     save,
     error,
   );
+  const minor = () => age.value !== '' && Number(age.value) < ADULT;
+  const showGuardian = () => (guardianBox.hidden = !minor());
+  age.oninput = showGuardian;
+  showGuardian();
   form.onsubmit = async (e) => {
     e.preventDefault();
+    error.textContent = '';
     if (!name.value.trim()) return name.focus();
+    if (minor() && !guardian.checked) return (error.textContent = 'Under 18: please ask a parent or guardian, then tick the box.');
     save.disabled = true;
     try {
-      await cloud.saveSetup({ name: name.value.trim() });
+      await cloud.saveSetup({ name: name.value.trim(), type: type.value, age: Number(age.value), institution: place.value.trim(), guardian: minor() && guardian.checked });
       done();
       goOn();
     } catch (err) {
@@ -141,11 +160,13 @@ export function privacyPage(app) {
       'article',
       'panel privacy',
       h('h1', null, 'Privacy notice'),
-      ...part('What we keep', `When you sign in with Google, ${BRAND.name} receives your name, email address and picture link. We also keep the first name you give and which lessons were finished, video position and quiz score. If you send feedback, we keep the message.`),
-      ...part('Who can see it', 'You see your own records. The course teacher sees each learner’s first name and lessons. We do not sell or share this information, and there are no adverts.'),
+      ...part('What we keep', `When you sign in with Google, ${BRAND.name} receives your name, email address and picture link. When you set up your account we keep your first name, what you do (student, professional and so on), your age and, only if you give it, your school, college or workplace. For anyone under 18 we also keep that a parent or guardian agreed. While you learn we keep which lessons were finished, video position and quiz score. If you send feedback, we keep the message.`),
+      ...part('Why we ask', 'To know who the course is helping and to make it better for them. Your age also tells us when a parent or guardian needs to agree. We do not ask where you live.'),
+      ...part('Signing in', 'To keep accounts safe, our sign-in provider records when you sign in and the device’s internet address and browser.'),
+      ...part('Who can see it', `You see your own records. The course teacher sees each learner’s first name and lessons. The people who run ${BRAND.name} can see everything above, including email addresses and payments. We do not sell or share this information, and there are no adverts.`),
       ...part('Where it is kept', 'With Supabase, our database provider, on servers in Mumbai, India.'),
       ...part('Payments', 'Razorpay takes payments. We keep the order and payment numbers, the amount and the date. We never see your card or UPI details.'),
-      ...part('Removing it', 'Open your profile and choose Delete account. Your name, progress and feedback are removed straight away.'),
+      ...part('Removing it', 'Open your profile and choose Delete account. Your name, answers, progress and feedback are removed straight away. Payment records stay for our accounts, without your name or email.'),
       a('back', '#/', '‹ Back to the course'),
     ),
   );

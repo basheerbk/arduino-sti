@@ -6,6 +6,7 @@ import { createClient } from '@supabase/supabase-js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { h } from '../ui/dialogs.js';
 import { lessons } from './site.js';
+import { typeName } from './about.js';
 
 // An internal tool: it opens only at admin.makershop.in (and on this computer while building).
 if (!/^(admin\.makershop\.in|localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) location.replace('https://admin.makershop.in/');
@@ -118,7 +119,7 @@ async function openLearner(person, row) {
   const next = row.nextElementSibling;
   if (next?.classList.contains('more')) return next.remove();
   const cell = h('td', null, h('p', 'muted', 'Loading…'));
-  cell.colSpan = 6;
+  cell.colSpan = 7;
   row.after(h('tr', 'more', cell));
   try {
     const done = new Map((await rpc('admin_progress', { learner: person.user_id })).map((g) => [g.lesson_id, g]));
@@ -134,7 +135,7 @@ async function openLearner(person, row) {
       }),
     );
     cell.replaceChildren(
-      h('p', 'muted', `Account made ${date(person.joined)} · last signed in ${date(person.last_sign_in)}${person.age_group ? ` · ${person.age_group === 'under18' ? 'under 18' : 'adult'}` : ''}`),
+      h('p', 'muted', [`Account made ${date(person.joined)}`, `last signed in ${date(person.last_sign_in)}`, person.institution].filter(Boolean).join(' · ')),
       grid,
       h('p', 'legend', tag('Done', 'ok'), ' ', tag('Started', 'warm'), ' ', tag('Not started')),
     );
@@ -145,12 +146,13 @@ async function openLearner(person, row) {
 
 function showLearners() {
   const q = $('find').value.trim().toLowerCase();
-  const list = people.filter((p) => !q || `${p.name ?? ''} ${p.email ?? ''}`.toLowerCase().includes(q));
+  const list = people.filter((p) => !q || [p.name, p.email, p.institution, typeName(p.learner_type)].join(' ').toLowerCase().includes(q));
   const rows = list.map((p) => {
     const row = h(
       'tr',
       'open',
       h('td', null, h('b', null, p.name || 'No name yet'), h('small', null, p.email ?? '')),
+      h('td', null, typeName(p.learner_type) || '—', h('small', null, [p.age ? `age ${p.age}` : '', p.institution].filter(Boolean).join(' · '))),
       h('td', null, ago(p.joined)),
       h('td', null, ago(p.last_active)),
       h('td', null, h('meter', null), ` ${p.lessons_done}/${lessons.length}`),
@@ -165,7 +167,7 @@ function showLearners() {
     return row;
   });
   $('learner-list').replaceChildren(
-    table(['Learner', 'Joined', 'Last active', 'Lessons done', 'Bought', ''], rows, q ? 'No one matches that search.' : 'No learners yet.'),
+    table(['Learner', 'I am a', 'Joined', 'Last active', 'Lessons done', 'Bought', ''], rows, q ? 'No one matches that search.' : 'No learners yet.'),
   );
 }
 
