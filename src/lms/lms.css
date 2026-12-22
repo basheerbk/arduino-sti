@@ -222,6 +222,41 @@ th, td { padding: 10px 8px; text-align: left; border-bottom: 1px solid var(--lin
   .top nav .btn { min-height: 36px; padding: 5px 13px; font-size: 13px; }
 }
 
+/* Cart: the course, the total, and the popup once paid. */
+.cart { max-width: 860px; margin: 20px auto; }
+.cart h2 { margin: 0 0 6px; font-size: 19px; }
+.cart-cols { display: grid; grid-template-columns: 1.4fr 1fr; gap: 14px; align-items: start; margin-bottom: 16px; }
+.cart-item { display: grid; grid-template-columns: 150px 1fr; gap: 18px; align-items: start; }
+.cart-item img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 12px; }
+.cart-item ul { margin-top: 10px; }
+.cart-sum p { margin: 0 0 8px; }
+.cart-sum > p:not(.fine):not(.problem):not(.pay-status) { display: flex; justify-content: space-between; gap: 12px; }
+.cart-sum .save { color: #16803c; font-weight: 600; }
+.cart-sum .total { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 22px; font-weight: 800; }
+.cart-sum .fine { font-size: 14px; }
+.cart-sum .btn { width: 100%; margin: 6px 0 10px; }
+.cart-sum .link { padding: 6px 0; border: 0; background: none; color: var(--teal); font: inherit; font-weight: 600; cursor: pointer; }
+.pay-status:empty { display: none; }
+.buy-steps { display: flex; gap: 8px 22px; margin: 0 0 18px; padding: 0; list-style: none; color: var(--soft); font-weight: 600; font-size: 15px; }
+.buy-steps li { display: flex; align-items: center; gap: 8px; }
+.buy-steps i { display: grid; place-content: center; width: 26px; height: 26px; border-radius: 50%; background: var(--line); font-style: normal; font-size: 13px; }
+.buy-steps .now { color: var(--ink); }
+.buy-steps .now i { background: var(--deep); color: #fff; }
+.buy-steps .past i { background: #16803c; color: #fff; }
+.paid { width: min(440px, calc(100vw - 32px)); box-sizing: border-box; padding: 28px 24px 24px; border: 0; border-radius: 20px; background: var(--card); color: var(--ink); text-align: center; }
+.paid::backdrop { background: #0b2327b3; }
+.paid .tick { display: grid; place-content: center; width: 64px; height: 64px; margin: 0 auto 14px; border-radius: 50%; background: #16803c; color: #fff; font-size: 32px; font-weight: 800; animation: pop .35s ease-out; }
+.paid h2 { margin: 0 0 6px; font-size: 25px; }
+.paid .lead { font-size: 16px; }
+.paid .receipt { margin: 0 0 18px; padding: 4px 16px; border: 1px solid var(--line); border-radius: 14px; font-size: 15px; }
+.paid .receipt p { display: flex; justify-content: space-between; gap: 14px; margin: 9px 0; text-align: right; }
+.paid .receipt span { flex: none; color: var(--soft); }
+.paid .receipt b { min-width: 0; overflow-wrap: anywhere; }
+.paid .buttons { display: grid; gap: 10px; }
+@media (max-width: 720px) {
+  .cart-cols { grid-template-columns: 1fr; }
+  .cart-item { grid-template-columns: 84px 1fr; gap: 14px; }
+}
 .setup { max-width: 480px; margin: 20px auto; }
 .setup .field { text-align: left; }
 .setup .heading { display: block; margin: 14px 0 0; padding: 0; border: 0; background: none; font-weight: 700; }

@@ -11,7 +11,7 @@ import { PROGRESS_KEY, LOW_DATA_KEY } from './config.js';
 import { profilePage } from './profile-page.js';
 import { accountMenu, remember, me } from './top-bar.js';
 import { teachSite, teachUrl } from './teach-site.js';
-import { authPage, welcomePage, privacyPage, payPage, goOn } from './auth-pages.js';
+import { authPage, welcomePage, privacyPage, cartPage, paidPopup, goOn } from './auth-pages.js';
 import { icon } from '../ui/icons.js';
 import { notes } from './notes.js';
 
@@ -383,6 +383,11 @@ function route() {
   else if (at === '#/privacy') privacyPage(app);
   else if (at === '#/teacher' && !teachSite) location.replace(teachUrl('/teach/#progress'));
   else if (at === '#/teacher' && cloud.account.teacher) teacherPage();
+  else if (lesson && unbought(lesson) && checked) cartPage(app, lesson, (receipt) => {
+    noteCourse();
+    route();
+    paidPopup(receipt, lesson);
+  });
   else if (lesson && locked()) {
     if (!user) authPage(app, lesson);
     else {
@@ -390,24 +395,19 @@ function route() {
       welcomePage(app, accountBar);
     }
   }
-  else if (lesson && unbought(lesson)) payPage(app, lesson, () => {
-    noteCourse();
-    route();
-  });
   else if (at === '#/enroll') {
     // From Enroll now on the home and course pages.
     if (!checked) return app.replaceChildren(h('p', 'lead', 'Loading…'));
     if (!cloud.enabled) location.replace('#/');
-    else if (!user) {
-      sessionStorage.setItem('after-login', at);
-      authPage(app);
-    } else if (!cloud.account.ready) {
+    else if (user && !cloud.account.ready) {
       sessionStorage.setItem('after-login', at);
       location.hash = '#/welcome';
     } else if (cloud.price() > 0 && !cloud.account.paid && !cloud.account.teacher) {
-      payPage(app, null, () => {
+      cartPage(app, null, (receipt) => {
         noteCourse();
-        location.replace('#/');
+        history.replaceState(null, '', '#/'); // Back does not return to a paid cart
+        route();
+        paidPopup(receipt, nextLesson(), true);
       });
     } else location.replace('#/'); // already enrolled, a teacher, or free
   }

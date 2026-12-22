@@ -27,7 +27,8 @@ const same = (a, b) => {
 };
 
 /**
- * `store`: userFrom(token), courses(), paid(userId, courseId), add(order), find(orderId),
+ * `store`: userFrom(token), courses(), paid(userId, courseId), unpaid(userId, courseId) (newest first),
+ * add(order), find(orderId),
  * markPaid(orderId, paymentId). A course is { id, title, price_inr, was_inr, price_note, status }.
  */
 export function handler({ env, store, fetch }) {
@@ -42,9 +43,44 @@ export function handler({ env, store, fetch }) {
       headers: { Authorization: `Basic ${btoa(`${keyId}:${secret}`)}`, 'Content-Type': 'application/json' },
       body: body && JSON.stringify(body),
     });
-    if (!res.ok) throw new Error(`Razorpay answered ${res.status}`);
+    if (!res.ok) throw Object.assign(new Error(`Razorpay answered ${res.status}`), { status: res.status });
     return res.json();
   };
+
+  /** The payment if its money has been taken for this order (taking it now if it is only approved), else null. */
+  async function settle(payment, order) {
+    if (payment.order_id !== order.order_id || payment.amount !== order.amount) return null;
+    if (payment.status === 'authorized') payment = await razorpay(`payments/${payment.id}/capture`, { amount: order.amount, currency: 'INR' });
+    if (payment.status !== 'captured') return null;
+    await store.markPaid(order.order_id, payment.id);
+    return payment;
+  }
+  const receipt = (order, paymentId) => ({ paid: true, orderId: order.order_id, paymentId, amount: order.amount });
+
+  /**
+   * An earlier checkout for the same course. If it was paid but never confirmed here (the connection
+   * dropped), it is confirmed now. Otherwise it is opened again: Razorpay lets an order be paid only
+   * once, so two tabs or two tries cannot charge twice.
+   */
+  async function earlier(userId, course) {
+    let open = null;
+    for (const order of await store.unpaid(userId, course.id)) {
+      let items;
+      try {
+        ({ items } = await razorpay(`orders/${order.order_id}/payments`));
+      } catch (e) {
+        if (e.status === 400 || e.status === 404) continue; // made with other keys, such as test ones
+        throw e;
+      }
+      for (const payment of items ?? []) {
+        if (!['authorized', 'captured'].includes(payment.status)) continue;
+        const done = await settle(payment, order);
+        if (done) return { paid: receipt(order, done.id) };
+      }
+      if (!open && order.amount === course.price_inr * 100) open = order;
+    }
+    return { open };
+  }
 
   async function webhook(raw, signature) {
     const hookSecret = env('RAZORPAY_WEBHOOK_SECRET');
@@ -87,9 +123,13 @@ export function handler({ env, store, fetch }) {
       // Never charged twice for the same course.
       if (await store.paid(user.id, course.id)) return reply({ paid: true });
       // The price is set here, from the courses table, never taken from the browser.
+      const show = (id, amount) => reply({ keyId, orderId: id, amount, course: course.id, title: course.title });
+      const before = await earlier(user.id, course);
+      if (before.paid) return reply(before.paid);
+      if (before.open) return show(before.open.order_id, before.open.amount);
       const order = await razorpay('orders', { amount: course.price_inr * 100, currency: 'INR', receipt: crypto.randomUUID(), notes: { user_id: user.id, course_id: course.id } });
       await store.add({ order_id: order.id, user_id: user.id, amount: order.amount, course_id: course.id });
-      return reply({ keyId, orderId: order.id, amount: order.amount, course: course.id, title: course.title });
+      return show(order.id, order.amount);
     }
 
     if (body.action === 'verify') {
@@ -97,12 +137,9 @@ export function handler({ env, store, fetch }) {
       const order = orderId && (await store.find(orderId));
       if (!order || order.user_id !== user.id) return reply({ error: 'Unknown order' }, 404);
       if (!same(await hmac(secret, `${orderId}|${paymentId}`), sig)) return reply({ error: 'Payment could not be verified' }, 400);
-      let payment = await razorpay(`payments/${paymentId}`);
-      // Money is only taken once captured; do it here if the account does not capture by itself.
-      if (payment.status === 'authorized') payment = await razorpay(`payments/${paymentId}/capture`, { amount: order.amount, currency: 'INR' });
-      if (payment.status !== 'captured' || payment.order_id !== orderId || payment.amount !== order.amount) return reply({ error: 'Payment is not complete' }, 400);
-      await store.markPaid(orderId, paymentId);
-      return reply({ paid: true });
+      // Money is only taken once captured; settle() does it if the account does not capture by itself.
+      if (!(await settle(await razorpay(`payments/${paymentId}`), order))) return reply({ error: 'Payment is not complete' }, 400);
+      return reply(receipt(order, paymentId));
     }
     return reply({ error: 'Unknown action' }, 400);
   }
@@ -114,7 +151,7 @@ export function handler({ env, store, fetch }) {
       return await act(req);
     } catch (e) {
       console.error(e);
-      return reply({ error: 'Something went wrong. You were not charged twice; try again.' }, 500);
+      return reply({ error: 'Something went wrong. Please try again: if you have already paid, we will find it and not charge you twice.' }, 500);
     }
   };
 }

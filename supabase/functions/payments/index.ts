@@ -14,6 +14,8 @@ const store = {
   courses: async () => must(await db.from('courses').select('id, title, price_inr, was_inr, price_note, status').order('created_at'))!,
   paid: async (id: string, course: string) =>
     must(await table().select('order_id').eq('user_id', id).eq('course_id', course).eq('status', 'paid').limit(1))!.length > 0,
+  unpaid: async (id: string, course: string) =>
+    must(await table().select('order_id, amount').eq('user_id', id).eq('course_id', course).eq('status', 'created').order('created_at', { ascending: false }).limit(5))!,
   add: async (order: object) => must(await table().insert(order)),
   find: async (id: string) => must(await table().select('*').eq('order_id', id).maybeSingle()),
   markPaid: async (id: string, paymentId: string) =>

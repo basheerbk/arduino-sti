@@ -78,30 +78,61 @@ const loadCheckout = () =>
     document.head.append(script);
   });
 
-/** Opens Razorpay for one course. Resolves true once the server has confirmed the money, false if closed unpaid. */
-export async function buy(name, course = COURSE) {
-  const order = await pay({ action: 'order', course });
-  if (!order.paid) {
-    await loadCheckout();
-    const answer = await new Promise((done) => {
-      new window.Razorpay({
-        key: order.keyId,
-        order_id: order.orderId,
-        amount: order.amount,
-        currency: 'INR',
-        name,
-        description: order.title ?? 'Full course',
-        prefill: { name: account.childName, email: account.user.email },
-        handler: done,
-        modal: { ondismiss: () => done(null) },
-      }).open();
-    });
-    if (!answer) return false;
-    await pay({ action: 'verify', ...answer });
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+let unconfirmed = null; // Razorpay's answer for a payment our server has not confirmed yet
+
+/** Asks the server to confirm a payment, a few times in case the connection just dropped. */
+async function confirmPaid() {
+  for (let i = 1; ; i++) {
+    try {
+      const receipt = await pay({ action: 'verify', ...unconfirmed });
+      unconfirmed = null;
+      return receipt;
+    } catch (e) {
+      if (i === 3) throw Object.assign(e, { unconfirmed: true });
+      await wait(1500);
+    }
   }
+}
+
+/** Opens Razorpay for one course. Resolves to the receipt { orderId, paymentId, amount } once the server
+    has confirmed the money (no paymentId if it was already bought), or null if closed unpaid.
+    An error with `unconfirmed` means the money went but is not confirmed: calling again only checks.
+    `onChecking` is called when the paying is over and the checking starts. */
+export async function buy(name, onChecking, course = COURSE) {
+  let receipt;
+  if (unconfirmed) {
+    onChecking?.();
+    receipt = await confirmPaid();
+  } else receipt = await checkout(name, onChecking, course);
+  if (!receipt) return null;
   account.owned.add(course);
   if (course === COURSE) account.paid = true;
-  return true;
+  return receipt;
+}
+
+async function checkout(name, onChecking, course) {
+  const order = await pay({ action: 'order', course });
+  if (order.paid) return order;
+  await loadCheckout();
+  unconfirmed = await new Promise((done) => {
+    new window.Razorpay({
+      key: order.keyId,
+      order_id: order.orderId,
+      amount: order.amount,
+      currency: 'INR',
+      name,
+      description: order.title ?? 'Full course',
+      prefill: { name: account.childName, email: account.user.email },
+      handler: done,
+      modal: { ondismiss: () => done(null) },
+    }).open();
+  });
+  if (!unconfirmed) return null;
+  onChecking?.();
+  // The order's own details fill in for an older server that answers only { paid: true }.
+  const paymentId = unconfirmed.razorpay_payment_id;
+  return { orderId: order.orderId, amount: order.amount, paymentId, ...(await confirmPaid()) };
 }
 
 export const signIn = () =>

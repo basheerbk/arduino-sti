@@ -1,7 +1,7 @@
 // The sign-in, account setup and privacy pages.
 import { h } from '../ui/dialogs.js';
 import * as cloud from './account.js';
-import { priceTag } from './offer.js';
+import { COURSES } from './courses.js';
 import { BRAND } from './brand.js';
 import { TYPES, ADULT } from './about.js';
 
@@ -118,38 +118,137 @@ export function welcomePage(app, done) {
 
 const rupee = (n) => `₹${n.toLocaleString('en-IN')}`;
 
-/** Enrolling in the course: from Enroll now, or from a lesson that has not been bought. */
-export function payPage(app, lesson, bought) {
+/** Where the buyer is: Cart, Payment, Done. */
+function buySteps(at) {
+  return h('ol', 'buy-steps', ...['Cart', 'Payment', 'Done'].map((name, i) => {
+    const li = h('li', i < at ? 'past' : i === at ? 'now' : '', h('i', null, i < at ? '✓' : String(i + 1)), name);
+    if (i === at) li.setAttribute('aria-current', 'step');
+    return li;
+  }));
+}
+
+/** The cart: from Enroll now, or from a lesson that has not been bought. Signing in comes only on paying.
+    `bought(receipt)` is called once the server has confirmed the money. */
+export function cartPage(app, lesson, bought) {
   const { test } = cloud.payments;
+  const course = COURSES.find((c) => c.id === cloud.COURSE);
   const rupees = cloud.price();
   const before = cloud.was();
-  const button = h('button', 'btn accent', `Enroll for ${rupee(rupees)}`);
-  const error = h('p', 'problem');
+  const signedIn = Boolean(cloud.account.user);
+  const button = h('button', 'btn accent', `Pay ${rupee(rupees)}`);
+  const status = h('p', 'pay-status');
+  status.setAttribute('role', 'status');
+  const say = (text, bad = false) => {
+    status.textContent = text;
+    status.classList.toggle('problem', bad);
+  };
+  const steps = h('div', null, buySteps(0));
+  const at = (i) => steps.replaceChildren(buySteps(i));
+  const signInFirst = () => {
+    next.remember(lesson ? `#/${lesson.id}` : '#/enroll');
+    if (signedIn) location.hash = '#/welcome';
+    else authPage(app, lesson);
+  };
+  const already = h('button', 'link', 'Already enrolled? Sign in');
+  already.onclick = signInFirst;
   button.onclick = async () => {
+    if (!signedIn || !cloud.account.ready) return signInFirst();
     button.disabled = true;
-    error.textContent = '';
+    at(1);
+    say('Opening the payment window…');
     try {
-      if (await cloud.buy(BRAND.name)) return bought();
+      const receipt = await cloud.buy(BRAND.name, () => say('Confirming your payment. Please keep this page open…'));
+      if (receipt) return bought(receipt);
+      at(0);
+      say('Payment was not completed. Your course is still in the cart.');
     } catch (e) {
-      error.textContent = e.message;
+      if (e.unconfirmed) {
+        say('We could not confirm your payment yet. If money was taken, do not pay again: check your connection and press Check again.', true);
+        button.textContent = 'Check again';
+      } else {
+        at(0);
+        say(e.message, true);
+      }
     }
     button.disabled = false;
   };
+  const row = (cls, name, value) => h('p', cls, h('span', null, name), h('span', null, value));
+  const picture = Object.assign(h('img'), { src: course.picture, alt: '' });
   app.className = '';
   app.replaceChildren(
     h(
       'section',
-      'panel setup',
-      h('h1', null, 'Enroll in the full course'),
-      lesson ? h('p', 'lead', `Lesson ${lesson.number}, ${lesson.headline}, is part of the full course.`) : h('p', 'lead', 'Arduino and IoT Foundations: all 31 lessons, 14 projects, handouts and quizzes.'),
-      priceTag({ rupees, was: before, note: cloud.priceNote() }),
-      h('p', null, 'Pay once and keep it. Lesson 1 and the simulator stay free.'),
-      test ? h('p', 'problem', 'Test mode: no real money is taken.') : null,
-      button,
-      error,
+      'cart',
+      steps,
+      h('h1', null, 'Your cart'),
+      lesson ? h('p', 'lead', `Lesson ${lesson.number}, ${lesson.headline}, is part of the full course.`) : null,
+      h(
+        'div',
+        'cart-cols',
+        h(
+          'div',
+          'panel cart-item',
+          picture,
+          h('div', null, h('h2', null, course.title), h('p', 'muted', course.facts.join(' · ')), h('ul', null, h('li', null, 'All lessons, handouts and quizzes'), h('li', null, 'Pay once and keep it'), h('li', null, 'Learn on any device you sign in on'))),
+        ),
+        h(
+          'div',
+          'panel cart-sum',
+          h('h2', null, 'Order summary'),
+          before > rupees ? row('', 'Price', rupee(before)) : null,
+          before > rupees ? row('save', 'Discount', `− ${rupee(before - rupees)}`) : null,
+          row('total', 'Total', rupee(rupees)),
+          cloud.priceNote() ? h('p', 'muted fine', cloud.priceNote()) : null,
+          test ? h('p', 'problem', 'Test mode: no real money is taken.') : null,
+          button,
+          status,
+          h('p', 'muted fine', signedIn ? `The course will be added to ${cloud.account.user.email}. Payment is handled by Razorpay.` : 'You will sign in with Google first. Payment is handled by Razorpay.'),
+          signedIn ? null : already,
+        ),
+      ),
       a('back', '#/', '‹ Back to the course'),
     ),
   );
+}
+
+/** The popup after paying, over the page the buyer lands on. `lesson` is where they start. */
+export function paidPopup(receipt, lesson, here) {
+  const course = COURSES.find((c) => c.id === cloud.COURSE);
+  const fresh = Boolean(receipt.paymentId);
+  const line = (name, value) => h('p', null, h('span', null, name), h('b', null, value));
+  const box = h('dialog', 'paid');
+  const go = h('button', 'btn accent', `Start Lesson ${lesson.number} →`);
+  const stay = h('button', 'btn ghost', 'See all lessons');
+  go.onclick = () => {
+    box.close();
+    location.hash = `#/${lesson.id}`;
+  };
+  stay.onclick = () => {
+    box.close();
+    location.hash = '#/';
+  };
+  const title = h('h2', null, fresh ? 'Payment successful' : 'You already have this course');
+  title.id = 'paid-title';
+  box.setAttribute('aria-labelledby', title.id);
+  box.append(
+    h('span', 'tick', '✓'),
+    title,
+    h('p', 'lead', fresh ? `Thank you! ${course.title} is now open for you.` : 'It was paid for earlier, so nothing was charged now.'),
+    fresh
+      ? h(
+          'div',
+          'receipt',
+          line('Paid', rupee(receipt.amount / 100)),
+          line('Date', new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })),
+          line('Payment number', receipt.paymentId),
+          line('Account', cloud.account.user.email),
+        )
+      : '',
+    h('div', 'buttons', go, here ? '' : stay),
+  );
+  box.addEventListener('close', () => box.remove());
+  document.body.append(box);
+  box.showModal();
 }
 
 export function privacyPage(app) {
