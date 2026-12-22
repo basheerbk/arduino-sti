@@ -8,7 +8,7 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 export const WIRE_COLORS = ['#e53935', '#212121', '#1e88e5', '#43a047', '#fdd835', '#fb8c00', '#8e24aa', '#ffffff'];
 
 let uid = 0;
-const newId = (prefix) => `${prefix}${Date.now().toString(36)}${(uid++).toString(36)}`;
+export const newId = (prefix) => `${prefix}${Date.now().toString(36)}${(uid++).toString(36)}`;
 const snap = (v, g = PITCH) => Math.round(v / g) * g;
 
 // ---------- checking a project that comes from outside (share link, file, saved copy, lesson)
@@ -162,6 +162,16 @@ export class Editor {
     this.future = [];
     this.lastSaved = this.toJSON();
     this.refresh();
+    this.onChange?.();
+  }
+
+  /** Swaps in a changed circuit as one step that undo takes back. The view stays where it is. */
+  async change(project) {
+    this.cancelDrag?.();
+    this.history.push(JSON.stringify(this.toJSON()));
+    if (this.history.length > 100) this.history.shift();
+    this.future = [];
+    await this.load(project, { keepHistory: true });
     this.onChange?.();
   }
 
@@ -644,6 +654,18 @@ export class Editor {
     const pinchInfo = () => {
       const [a, b] = [...touches.values()];
       return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+    };
+
+    /** Lets go of whatever is being dragged and puts it back. */
+    this.cancelDrag = () => {
+      if (drag?.kind === 'part' && this.dragMoved) {
+        drag.part.x = drag.ox;
+        drag.part.y = drag.oy;
+        this.moveGroup(drag);
+        this.refresh();
+      }
+      drag = null;
+      this.dragMoved = false;
     };
 
     c.addEventListener('pointerdown', (e) => {

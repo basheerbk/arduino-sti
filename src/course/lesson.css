@@ -49,6 +49,7 @@ body.lesson-mode .pal-thumb { width: 64px; }
 .lesson-body h3 { margin: -6px 0 0; font-size: 18px; }
 .lesson-body > p { margin: 0; font-size: 15px; line-height: 1.55; color: #c9d3dc; }
 .lesson-body > .btn { align-self: flex-start; }
+.lesson-help { display: flex; flex-wrap: wrap; gap: 8px; }
 .lesson-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; }
 .lesson-dots { display: flex; flex-wrap: wrap; gap: 5px; }
 /* A 6px bar, with a taller space around it to tap. */
@@ -153,7 +154,7 @@ body.on-air .teach-bar .btn:not(.air):nth-child(n + 6), body.on-air .teach-more 
 .guide-label.ok { fill: #0b6b2c; }
 @keyframes guide-march { to { stroke-dashoffset: -9; } }
 @keyframes guide-pulse { from { transform: scale(0.7); opacity: 1; } to { transform: scale(2.4); opacity: 0; } }
-.pal-item.guide { outline: 2px solid #ff2d95; outline-offset: -2px; border-radius: 8px; }
+.pal-item.guide { pointer-events: auto; outline: 2px solid #ff2d95; outline-offset: -2px; border-radius: 8px; }
 .lesson-code pre { margin: 4px 0 12px; padding: 10px; border-radius: 8px; background: var(--code-bg); color: #d6dde5; font: 12.5px/1.6 var(--mono); overflow-x: auto; }
 
 /* The presenter's camera: a fixed column down the right side. Everything else moves left of it. */
@@ -190,7 +191,7 @@ body.teach .teach-bar { left: calc((100% - var(--cam-w)) / 2); }
 body.teach.show-camera.cutout { padding-right: 0; }
 body.teach.cutout .side { margin-right: var(--cam-w); }
 body.teach.cutout .presenter { right: 0; padding-right: var(--cam-w); }
-body.teach.cutout .hud { right: calc(var(--cam-w) + 12px); }
+body.teach.cutout .hud, body.teach.cutout .inspector { right: calc(var(--cam-w) + 12px); } /* wire colours stay clear of the presenter */
 .cam-bubble.keyed video { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .cam-bubble.keyed .cam-key { display: block; }
 

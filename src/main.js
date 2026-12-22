@@ -17,8 +17,8 @@ import { isTeacher } from './lms/gate.js';
 document.title = 'Simulator · MakerShop';
 
 const $ = (id) => document.getElementById(id);
-// A lesson keeps its own saved work, so it never overwrites the free-practice project.
-const STORAGE_KEY = lessonId ? `uno-sim-lesson-${lessonId}` : 'uno-sim-project-v2';
+// A lesson keeps its own saved work, so it never overwrites the free-practice project; so does teaching it.
+const STORAGE_KEY = lessonId ? `uno-sim-${teaching ? 'teach' : 'lesson'}-${lessonId}` : 'uno-sim-project-v2';
 const LAYOUT_KEY = 'uno-sim-layout';
 const WELCOME_KEY = 'uno-sim-welcome-v1';
 const SKIP_START_KEY = 'uno-sim-skip-start'; // set by scripts that need the bare simulator
