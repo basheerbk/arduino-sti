@@ -1,0 +1,68 @@
+/* The admin page (admin/index.html). Uses lms.css for colours, buttons and fields, and course.css for the login card. */
+.admin .top { position: sticky; top: 0; z-index: 5; flex-wrap: wrap; }
+.admin .tabs { display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: #ffffff1a; }
+.admin .tabs a { padding: 6px 18px; border-radius: 999px; color: #d6ecea; font-size: 15px; font-weight: 700; text-decoration: none; }
+.admin .tabs a:hover { color: #fff; }
+.admin .tabs a[aria-current] { background: #fff; color: var(--deep); }
+.admin .who { display: flex; align-items: center; gap: 12px; color: #9fd8d2; }
+.admin .who .btn.ghost { color: #fff; border-color: #ffffff4d; }
+.sheet { max-width: 1180px; margin: 0 auto; padding: 24px 20px 70px; }
+
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 24px; }
+.stat { padding: 16px 18px; border: 1px solid var(--line); border-radius: 18px; background: #fff; box-shadow: var(--lift); }
+.stat b { display: block; font-size: 28px; line-height: 1.2; letter-spacing: -.02em; }
+.stat span { display: block; font-weight: 700; color: var(--soft); }
+.stat small { display: block; margin-top: 2px; font-size: 13px; color: var(--soft); }
+
+.panel { padding: 22px; border: 1px solid var(--line); border-radius: 22px; background: #fff; box-shadow: var(--lift); }
+.panel[hidden] { display: none; }
+.panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.panel-head h1 { margin: 0; font-size: 28px; }
+.panel .search { width: min(100%, 320px); margin: 0; text-align: left; }
+.panel .check { display: flex; align-items: center; gap: 8px; color: var(--soft); }
+
+.table { overflow-x: auto; }
+.table table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.table th { padding: 8px 12px; border-bottom: 2px solid var(--line); text-align: left; font-size: 13px; color: var(--soft); white-space: nowrap; }
+.table td { padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.table td small { display: block; color: var(--soft); }
+.table td.money { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.table code { font-size: 12.5px; color: var(--soft); }
+.table tr.open { cursor: pointer; }
+.table tr.open:hover, .table tr.open:focus-visible { background: #f2f8f7; }
+.table tr.more > td { background: #f7fbfa; }
+.table meter { width: 80px; vertical-align: middle; }
+.empty { padding: 20px 0; }
+
+.tag { display: inline-block; margin: 0 4px 2px 0; padding: 1px 10px; border-radius: 999px; background: #eef2f2; color: var(--soft); font-size: 13px; font-weight: 700; }
+.tag.ok { background: #dcf3e4; color: #16803c; }
+.tag.warm { background: #fff1d6; color: #8a5a00; }
+.tag.deep { background: var(--deep); color: #fff; }
+
+.lesson-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin: 10px 0; padding: 0; list-style: none; }
+.lesson-grid li { display: flex; gap: 8px; align-items: baseline; padding: 6px 10px; border-radius: 10px; background: #eef2f2; color: var(--soft); font-size: 13px; line-height: 1.3; }
+.lesson-grid li b { color: var(--ink); }
+.lesson-grid li.done { background: #dcf3e4; color: #135e2f; }
+.lesson-grid li.started { background: #fff1d6; color: #6b4600; }
+.legend { margin: 0; }
+
+.price-form { max-width: 760px; padding: 18px 0; border-top: 1px solid var(--line); }
+.price-form h2 { margin: 0; font-size: 22px; }
+.course-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0 16px; margin-top: 12px; }
+.course-fields label { display: block; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; font-size: 14px; font-weight: 700; cursor: default; }
+.course-fields .field { text-align: left; }
+.price-form .problem { min-height: 1.4em; margin: 0 0 10px; color: #c0342b; }
+.admin .problem { color: #c0342b; }
+.price-form .problem.saved { color: #16803c; }
+.panel .check { margin: 0; padding: 0; border: 0; background: none; }
+
+@media (max-width: 700px) {
+  .admin .who small { display: none; }
+  .admin .tabs a { padding: 6px 12px; font-size: 14px; }
+  .panel { padding: 16px; }
+}
+
+/* Login: Google first, then a line, then email and password. */
+.admin .login-card .btn.google { margin-bottom: 4px; }
+.admin .or { display: flex; align-items: center; gap: 12px; margin: 14px 0; color: var(--soft); font-size: 13px; }
+.admin .or::before, .admin .or::after { content: ''; flex: 1; height: 1px; background: var(--line); }

@@ -33,6 +33,6 @@ export default defineConfig({
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 1500,
-    rollupOptions: { input: { main: 'simulator.html', learn: 'learn.html', home: 'home.html', course: 'course.html', teach: 'teach/index.html', ...mlInputs(), ...blogInputs() } },
+    rollupOptions: { input: { main: 'simulator.html', learn: 'learn.html', home: 'home.html', course: 'course.html', teach: 'teach/index.html', admin: 'admin/index.html', ...mlInputs(), ...blogInputs() } },
   },
 });

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- An internal tool: it opens only at admin.makershop.in (and on this computer while building); see admin-page.js. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#0B3B40" />
+    <title>Admin · MakerShop</title>
+    <link rel="icon" href="/brand/mark.svg" />
+    <link rel="stylesheet" href="/src/lms/lms.css" />
+    <link rel="stylesheet" href="/src/lms/course.css" />
+    <link rel="stylesheet" href="/src/lms/admin.css" />
+  </head>
+  <!-- The front page of admin.makershop.in: the admin login, then learners, payments and course prices. -->
+  <body class="admin">
+    <main id="login" class="login" hidden>
+      <form class="login-card">
+        <span class="login-brand"><img src="/brand/mark.svg" alt="" width="56" height="56" /><b>MakerShop</b></span>
+        <h1>Admin login</h1>
+        <button class="btn google" type="button" id="google"><i>G</i>Continue with Google</button>
+        <p class="or"><span>or with email and password</span></p>
+        <label>Email<input class="field" type="email" name="email" autocomplete="username" required /></label>
+        <label>Password<input class="field" type="password" name="password" autocomplete="current-password" required /></label>
+        <label class="show"><input type="checkbox" id="show" /> Show password</label>
+        <p class="problem" role="alert"></p>
+        <button class="btn accent">Log in</button>
+      </form>
+    </main>
+
+    <div id="desk" hidden>
+      <header class="top">
+        <span class="brand"><img src="/brand/mark.svg" alt="" width="40" height="40" /><span><b>MakerShop</b><small>Admin</small></span></span>
+        <nav class="tabs" aria-label="Sections">
+          <a href="#learners">Learners</a>
+          <a href="#payments">Payments</a>
+          <a href="#courses">Courses</a>
+        </nav>
+        <span class="who"><small id="me"></small><button class="btn ghost small" id="logout">Log out</button></span>
+      </header>
+      <div class="sheet">
+        <section class="stats" id="stats" aria-label="Summary"></section>
+        <section id="learners" class="panel" hidden>
+          <div class="panel-head">
+            <h1>Learners</h1>
+            <input class="field search" type="search" id="find" placeholder="Search name or email" aria-label="Search learners" />
+          </div>
+          <div class="table" id="learner-list"></div>
+        </section>
+        <section id="payments" class="panel" hidden>
+          <div class="panel-head">
+            <h1>Payments</h1>
+            <label class="check"><input type="checkbox" id="unpaid" /> Show unfinished checkouts</label>
+          </div>
+          <div class="table" id="payment-list"></div>
+        </section>
+        <section id="courses" class="panel" hidden>
+          <div class="panel-head"><h1>Courses</h1></div>
+          <p class="muted">A new price is used for the next checkout. Payments already made keep their price.</p>
+          <div id="course-list"></div>
+        </section>
+      </div>
+    </div>
+    <script type="module" src="/src/lms/admin-page.js"></script>
+  </body>
+</html>
