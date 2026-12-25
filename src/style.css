@@ -462,9 +462,30 @@ svg.pins {
 .small { font-size: 12.5px; }
 
 .code-panel { flex: 1 1 60%; }
-.file-tab { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-family: var(--mono); font-size: 12.5px; color: #c9d3dc; }
+.file-tabs { display: flex; align-self: stretch; min-width: 0; margin-left: -6px; }
+.file-strip { display: flex; align-items: stretch; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.file-strip::-webkit-scrollbar { display: none; }
+.file-tab {
+  display: inline-flex; align-items: center; gap: 6px; flex: none;
+  padding: 0 8px; border: none; border-bottom: 2px solid transparent; background: none;
+  font-weight: 600; font-family: var(--mono); font-size: 12.5px; color: var(--muted); white-space: nowrap;
+}
+.file-tab:hover { color: #c9d3dc; }
+.file-tab.on { color: #c9d3dc; }
+.file-tabs.many .file-tab.on { border-bottom-color: var(--accent); }
+.file-pair { display: inline-flex; flex: none; }
+.file-pair .file-tab { padding-right: 4px; }
+.file-more, .file-add {
+  align-self: center; display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 24px; height: 24px; padding: 0; border: none; border-radius: 6px; background: none; color: var(--muted);
+}
+.file-add { font-size: 17px; line-height: 1; }
+.file-more:hover, .file-add:hover { background: var(--panel-3); color: #c9d3dc; }
+.file-add:disabled { opacity: 0.4; background: none; }
+.file-name { width: 100%; margin-top: 12px; height: 38px; padding: 0 10px; font-family: var(--mono); font-size: 14px; }
+.file-problem { margin: 8px 0 0; font-size: 13px; color: #ff8d86; }
 .badge {
-  display: inline-flex; align-items: center; gap: 5px;
+  display: inline-flex; align-items: center; gap: 5px; flex: none; white-space: nowrap;
   height: 24px; padding: 0 9px;
   border-radius: 99px;
   font-size: 12.5px; font-weight: 600;
@@ -603,6 +624,8 @@ svg.pins {
 .help h3:first-child { margin-top: 4px; }
 .help p, .help li { color: #c3ced8; font-size: 13.5px; line-height: 1.55; }
 .help ul { margin: 0; padding-left: 18px; }
+.help .credits { margin-top: 18px; font-size: 12.5px; color: var(--muted); }
+.help .credits a { color: inherit; }
 .help code { font-family: var(--mono); font-size: 12.5px; background: var(--panel-3); padding: 1px 5px; border-radius: 4px; color: #e6edf3; }
 .keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 13px; color: #c3ced8; }
 kbd {

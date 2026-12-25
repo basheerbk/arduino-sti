@@ -8,13 +8,14 @@ import { LIBS } from '../arduino/libraries.js';
 import { DEVICES, I2CBus } from './devices.js';
 import { BOARDS, boardPart } from '../boards.js';
 
-const { Low, High, Input, InputPullUp } = PinState;
+const { Low, High, Input, InputPullUp, InputPullDown, Analog } = PinState;
+const isInput = (m) => m === Input || m === InputPullUp || m === InputPullDown;
 const NET_KEYS = ['a', 'b', 'c', 'p', 'n', 'vcc', 'gnd'];
 const LED_FULL_CURRENT = 0.012; // A — LED looks fully bright at this current
 
 export class Engine {
   /**
-   * @param program  translated sketch (arduino/compiler.js)
+   * @param program  translated sketch (arduino/cpp/compile.js)
    * @param project  { parts, wires }
    * @param netlist  from buildNetlist()
    * @param elements Map partId -> DOM element
@@ -103,6 +104,7 @@ export class Engine {
       last = now;
       this.raf = requestAnimationFrame(step);
       this.mcu.run(Math.round((dt / 1000) * CLOCK_HZ));
+      if (!this.running) return; // the sketch stopped with an error
       try {
         this.frame(dt);
         this.onFrame?.(this, dt);
@@ -155,6 +157,16 @@ export class Engine {
       this.steady = [];
     }
     this.partElements = list;
+
+    // Pins with nothing on them: analogRead() gives noise there, like on a real board.
+    const used = new Set([this.ground, ...this.board.supplies.map(([name]) => this.netlist.net(this.boardPart.id, name))]);
+    for (const e of list) {
+      for (const k of NET_KEYS) if (typeof e[k] === 'number') used.add(e[k]);
+      for (const o of e.outputs ?? []) used.add(o.net);
+    }
+    const pinsOn = new Map();
+    for (const [pin] of this.board.pins) pinsOn.set(this.pinNets[pin], (pinsOn.get(this.pinNets[pin]) ?? 0) + 1);
+    this.loose = new Set(this.board.pins.map(([pin]) => pin).filter((pin) => !used.has(this.pinNets[pin]) && pinsOn.get(this.pinNets[pin]) === 1));
   }
 
   arduinoElements() {
@@ -165,6 +177,8 @@ export class Engine {
       const m = this.modes[pin];
       if (m === High || m === Low) list.push({ kind: 'src', p: this.pinNets[pin], n: g, v: m === High ? high : 0, r: 25, tag: pin });
       else if (m === InputPullUp) list.push({ kind: 'src', p: this.pinNets[pin], n: g, v: high, r: 35000, tag: 'pullup' });
+      else if (m === InputPullDown) list.push({ kind: 'src', p: this.pinNets[pin], n: g, v: 0, r: 45000, tag: 'pulldown' });
+      else if (m >= Analog) list.push({ kind: 'src', p: this.pinNets[pin], n: g, v: ((m - Analog) / 255) * high, r: 25, tag: pin }); // dacWrite()
     }
     return list;
   }
@@ -202,7 +216,7 @@ export class Engine {
   }
 
   applyState() {
-    const key = this.modes.join('');
+    const key = this.modes.join();
     let sol = this.cache.get(key);
     if (!sol) {
       sol = this.solveNow();
@@ -219,10 +233,10 @@ export class Engine {
     }
     for (const [pin] of this.board.pins) {
       const m = this.modes[pin];
-      if ((m === Input || m === InputPullUp) && !this.claimed.has(pin)) {
+      if (isInput(m) && !this.claimed.has(pin)) {
         this.mcu.setInput(pin, sol.volts(this.pinNets[pin]) > this.board.volts / 2);
       }
-      this.mcu.analog[pin] = Math.max(0, Math.min(this.board.volts, sol.volts(this.pinNets[pin])));
+      this.mcu.analog[pin] = m === Input && this.loose.has(pin) ? NaN : Math.max(0, Math.min(this.board.volts, sol.volts(this.pinNets[pin])));
     }
   }
 
@@ -335,6 +349,10 @@ export class Engine {
         w.push(`9V battery is short-circuited!`);
       }
     });
+    if (this.mcu.fullAt !== null) {
+      const { line, file } = this.mcu.placeOf(this.mcu.fullAt);
+      w.push(`Line ${line}${file ? ` of ${file}` : ''}: this String is as long as the memory of the board allows, so nothing more is added to it.`);
+    }
     // Keep each warning visible for a while, so a blinking LED doesn't make it flicker.
     const now = performance.now();
     this.seenWarnings ??= new Map();

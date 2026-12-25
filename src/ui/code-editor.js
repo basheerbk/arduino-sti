@@ -12,9 +12,10 @@ import { autocompletion, completionKeymap, closeBrackets, closeBracketsKeymap, s
 import { linter, lintGutter, forceLinting } from '@codemirror/lint';
 import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
 import { tags as t } from '@lezer/highlight';
-import { compile, LIB_META, KNOWN_NAMES } from '../arduino/compiler.js';
+import { compile, knownNames } from '../arduino/cpp/compile.js';
 
 const External = Annotation.define();
+const recheck = StateEffect.define(); // look for problems again, though the text is the same
 
 // Highlighted ranges ("look here" marks, e.g. the numbers a lesson changes). Cleared on any edit.
 const setMarks = StateEffect.define();
@@ -100,6 +101,7 @@ const highlight = HighlightStyle.define([
 
 // ---------------------------------------------------------------- completions
 
+/** [name, text to insert, explanation] */
 const FUNCS = [
   ['pinMode', 'pinMode(${pin}, ${OUTPUT})', 'Set a pin as INPUT, OUTPUT or INPUT_PULLUP'],
   ['digitalWrite', 'digitalWrite(${pin}, ${HIGH})', 'Set an output pin HIGH (5V) or LOW (0V)'],
@@ -148,105 +150,169 @@ const FUNCS = [
   ['F', 'F("${text}")', 'Keep text in flash memory (saves RAM)'],
 ];
 
-const SERIAL_DOC = {
-  begin: ['begin(${9600})', 'Start serial communication (the monitor runs at 9600 baud)'],
-  print: ['print(${value})', 'Send text or a number'],
-  println: ['println(${value})', 'Send text or a number and start a new line'],
-  write: ['write(${byte})', 'Send one raw byte'],
-  available: ['available()', 'Number of bytes waiting to be read'],
-  read: ['read()', 'Read one byte (-1 if none)'],
-  peek: ['peek()', 'Look at the next byte without removing it'],
-  readString: ['readString()', 'Read all text (waits for the timeout)'],
-  readStringUntil: ["readStringUntil('${\\n}')", 'Read text up to a character'],
-  parseInt: ['parseInt()', 'Read a whole number from the input'],
-  parseFloat: ['parseFloat()', 'Read a decimal number from the input'],
-  setTimeout: ['setTimeout(${ms})', 'How long read functions wait (default 1000 ms)'],
-  flush: ['flush()', 'Wait until all output is sent'],
-  end: ['end()', 'Stop serial'],
-  availableForWrite: ['availableForWrite()', 'Free space in the send buffer'],
-  find: ['find("${text}")', 'Wait until some text arrives'],
-};
+/** The same on an ESP32, where these are different or new. */
+const ESP32_FUNCS = [
+  ['analogRead', 'analogRead(${34})', 'Read a voltage (0 to 3.3V) as 0…4095'],
+  ['analogReadMilliVolts', 'analogReadMilliVolts(${34})', 'Read a voltage in millivolts'],
+  ['analogWrite', 'analogWrite(${pin}, ${value})', 'PWM output 0…255 on any output pin'],
+  ['attachInterrupt', 'attachInterrupt(${pin}, ${function}, ${FALLING})', 'Run a function when a pin changes'],
+  ['detachInterrupt', 'detachInterrupt(${pin})', 'Stop an interrupt'],
+  ['digitalPinToInterrupt', 'digitalPinToInterrupt(${pin})', 'Interrupt number of a pin'],
+  ['sprintf', 'sprintf(${buffer}, "${format}", ${value})', 'Format text into a char array'],
+  ['snprintf', 'snprintf(${buffer}, sizeof(${buffer}), "${format}", ${value})', 'Format text into a char array, never past its end'],
+  ['ledcAttach', 'ledcAttach(${pin}, ${5000}, ${8})', 'PWM on a pin: frequency in Hz, and bits of resolution'],
+  ['ledcWrite', 'ledcWrite(${pin}, ${duty})', 'How long the PWM pin is on (0…255 with 8 bits)'],
+  ['ledcWriteTone', 'ledcWriteTone(${pin}, ${frequency})', 'Play a tone on a PWM pin'],
+  ['dacWrite', 'dacWrite(${25}, ${value})', 'A real voltage of 0 to 3.3V (0…255) on GPIO25 or 26'],
+  ['touchRead', 'touchRead(${T0})', 'Touch pin: the number gets smaller when it is touched'],
+  ['xTaskCreate', 'xTaskCreate(${task}, "${name}", ${2048}, NULL, ${1}, NULL)', 'Run a function as a task next to loop()'],
+  ['vTaskDelay', 'vTaskDelay(pdMS_TO_TICKS(${ms}))', 'Pause a task'],
+  ['esp_sleep_enable_timer_wakeup', 'esp_sleep_enable_timer_wakeup(${10} * 1000000ULL)', 'Wake up from sleep after this many microseconds'],
+  ['esp_deep_sleep_start', 'esp_deep_sleep_start()', 'Sleep now; the sketch starts again when it wakes up'],
+];
 
+/** How the functions of an object are written: 'text to insert', or [text, explanation]. */
 const LIB_DOC = {
+  HardwareSerial: {
+    begin: ['begin(${9600})', 'Start serial communication (the monitor runs at 9600 baud)'],
+    print: ['print(${value})', 'Send text or a number'],
+    println: ['println(${value})', 'Send text or a number and start a new line'],
+    write: ['write(${byte})', 'Send one raw byte'],
+    available: ['available()', 'Number of bytes waiting to be read'],
+    read: ['read()', 'Read one byte (-1 if none)'],
+    peek: ['peek()', 'Look at the next byte without removing it'],
+    readString: ['readString()', 'Read all text (waits for the timeout)'],
+    readStringUntil: ["readStringUntil('${\\n}')", 'Read text up to a character'],
+    parseInt: ['parseInt()', 'Read a whole number from the input'],
+    parseFloat: ['parseFloat()', 'Read a decimal number from the input'],
+    setTimeout: ['setTimeout(${ms})', 'How long read functions wait (default 1000 ms)'],
+    flush: ['flush()', 'Wait until all output is sent'],
+    end: ['end()', 'Stop serial'],
+    availableForWrite: ['availableForWrite()', 'Free space in the send buffer'],
+    find: ['find("${text}")', 'Wait until some text arrives'],
+    printf: ['printf("${%d}\\n", ${value})', 'Print text with numbers in it (ESP32)'],
+  },
+  String: {
+    length: 'length()', charAt: 'charAt(${i})', indexOf: 'indexOf(${text})', lastIndexOf: 'lastIndexOf(${text})', substring: 'substring(${from}, ${to})',
+    toInt: 'toInt()', toFloat: 'toFloat()', equals: 'equals(${other})', equalsIgnoreCase: 'equalsIgnoreCase(${other})', startsWith: 'startsWith(${text})',
+    endsWith: 'endsWith(${text})', compareTo: 'compareTo(${other})', c_str: 'c_str()', toUpperCase: 'toUpperCase()', toLowerCase: 'toLowerCase()',
+    trim: 'trim()', concat: 'concat(${value})', replace: 'replace(${find}, ${with})', remove: 'remove(${index})', setCharAt: 'setCharAt(${i}, ${c})',
+  },
   Servo: { attach: 'attach(${pin})', write: 'write(${angle})', writeMicroseconds: 'writeMicroseconds(${us})', read: 'read()', attached: 'attached()', detach: 'detach()', readMicroseconds: 'readMicroseconds()' },
   LiquidCrystal_I2C: { init: 'init()', begin: 'begin()', backlight: 'backlight()', noBacklight: 'noBacklight()', clear: 'clear()', home: 'home()', setCursor: 'setCursor(${col}, ${row})', print: 'print(${text})', write: 'write(${byte})', createChar: 'createChar(${0}, ${bitmap})', cursor: 'cursor()', noCursor: 'noCursor()', blink: 'blink()', noBlink: 'noBlink()', display: 'display()', noDisplay: 'noDisplay()', scrollDisplayLeft: 'scrollDisplayLeft()', scrollDisplayRight: 'scrollDisplayRight()' },
   DHT: { begin: 'begin()', readTemperature: 'readTemperature()', readHumidity: 'readHumidity()', computeHeatIndex: 'computeHeatIndex(${t}, ${h}, false)', read: 'read()' },
   Stepper: { setSpeed: 'setSpeed(${rpm})', step: 'step(${steps})' },
   NewPing: { ping_cm: 'ping_cm()', ping_in: 'ping_in()', ping: 'ping()', ping_median: 'ping_median(${5})', convert_cm: 'convert_cm(${us})' },
+  TwoWire: { begin: 'begin()', beginTransmission: 'beginTransmission(${address})', write: 'write(${byte})', endTransmission: 'endTransmission()', requestFrom: 'requestFrom(${address}, ${count})', available: 'available()', read: 'read()' },
+  EEPROMClass: {
+    read: ['read(${address})', 'Read one byte (0…255)'], write: ['write(${address}, ${value})', 'Write one byte'], update: ['update(${address}, ${value})', 'Write one byte if it changed'],
+    get: ['get(${address}, ${variable})', 'Read any variable'], put: ['put(${address}, ${variable})', 'Write any variable'], length: 'length()',
+    begin: ['begin(${64})', 'ESP32: how many bytes to use'], commit: ['commit()', 'ESP32: save what was written'],
+  },
+  Preferences: {
+    begin: ['begin("${name}", ${false})', 'Open a group of saved values (true: only read)'], end: 'end()', clear: 'clear()', remove: 'remove("${key}")', isKey: 'isKey("${key}")',
+    getInt: 'getInt("${key}", ${0})', putInt: 'putInt("${key}", ${value})', getFloat: 'getFloat("${key}", ${0})', putFloat: 'putFloat("${key}", ${value})',
+    getBool: 'getBool("${key}", ${false})', putBool: 'putBool("${key}", ${value})', getString: 'getString("${key}", "${}")', putString: 'putString("${key}", ${text})',
+  },
+  Ticker: { attach: ['attach(${seconds}, ${function})', 'Call a function every so many seconds'], attach_ms: 'attach_ms(${ms}, ${function})', once: ['once(${seconds}, ${function})', 'Call a function one time, later'], detach: 'detach()' },
+  EspClass: { restart: ['restart()', 'Start the sketch again'], getFreeHeap: ['getFreeHeap()', 'Free memory in bytes'], deepSleep: 'deepSleep(${us})' },
 };
+const OBJECT_DOC = { Serial: 'serial monitor', Wire: 'I2C', EEPROM: 'saved bytes', ESP: 'the chip', Serial1: 'second serial port', Serial2: 'third serial port' };
 
-const STRING_DOC = {
-  length: 'length()', charAt: 'charAt(${i})', indexOf: 'indexOf(${text})', lastIndexOf: 'lastIndexOf(${text})', substring: 'substring(${from}, ${to})',
-  toInt: 'toInt()', toFloat: 'toFloat()', equals: 'equals(${other})', equalsIgnoreCase: 'equalsIgnoreCase(${other})', startsWith: 'startsWith(${text})',
-  endsWith: 'endsWith(${text})', compareTo: 'compareTo(${other})', c_str: 'c_str()', toUpperCase: 'toUpperCase()', toLowerCase: 'toLowerCase()',
-  trim: 'trim()', concat: 'concat(${value})', replace: 'replace(${find}, ${with})', remove: 'remove(${index})', setCharAt: 'setCharAt(${i}, ${c})',
-};
-
-const TYPES = ['void', 'int', 'long', 'unsigned', 'float', 'double', 'bool', 'boolean', 'byte', 'char', 'word', 'String', 'const', 'static', 'volatile', 'uint8_t', 'uint16_t', 'uint32_t', 'int16_t', 'int32_t'];
-const KEYWORDS = ['if', 'else', 'for', 'while', 'do', 'switch', 'case', 'default', 'break', 'continue', 'return', 'true', 'false', 'sizeof', 'enum'];
+const TYPES = ['void', 'int', 'long', 'unsigned', 'float', 'double', 'bool', 'boolean', 'byte', 'char', 'word', 'String', 'const', 'static', 'volatile', 'auto', 'uint8_t', 'uint16_t', 'uint32_t', 'uint64_t', 'int8_t', 'int16_t', 'int32_t', 'int64_t'];
+const KEYWORDS = ['if', 'else', 'for', 'while', 'do', 'switch', 'case', 'default', 'break', 'continue', 'return', 'true', 'false', 'sizeof', 'enum', 'struct', 'class', 'public', 'private', 'typedef', 'nullptr', 'this', 'new', 'delete'];
+/** The constants to suggest first. */
 const CONSTS = ['HIGH', 'LOW', 'INPUT', 'OUTPUT', 'INPUT_PULLUP', 'LED_BUILTIN', 'A0', 'A1', 'A2', 'A3', 'A4', 'A5', 'RISING', 'FALLING', 'CHANGE', 'DEC', 'HEX', 'BIN', 'PI', 'DHT11', 'DHT22'];
-const INCLUDES = ['Servo.h', 'LiquidCrystal_I2C.h', 'Wire.h', 'DHT.h', 'Stepper.h', 'NewPing.h'];
 
 const SNIPPETS = [
   snippetCompletion('for (int ${i} = 0; ${i} < ${10}; ${i}++) {\n\t${}\n}', { label: 'for', detail: 'loop', type: 'keyword', boost: 2 }),
   snippetCompletion('if (${condition}) {\n\t${}\n}', { label: 'if', detail: 'block', type: 'keyword', boost: 2 }),
   snippetCompletion('while (${condition}) {\n\t${}\n}', { label: 'while', detail: 'loop', type: 'keyword', boost: 1 }),
+  snippetCompletion('struct ${Name} {\n\t${int value;}\n};', { label: 'struct', detail: 'your own type', type: 'keyword', boost: 1 }),
   snippetCompletion('void setup() {\n\t${}\n}\n\nvoid loop() {\n\t\n}', { label: 'setup/loop', detail: 'sketch skeleton', type: 'keyword' }),
 ];
 
-function objectsIn(text) {
+/** The sketch without comments and texts, so that words in them are not taken for names. */
+const bare = (text) => text.replace(/\/\*[\s\S]*?\*\/|\/\/.*|"(?:[^"\\\n]|\\.)*"/g, ' ');
+
+/** Structs and classes of the sketch: name → names of what is in them. */
+function ownTypes(text) {
   const map = new Map();
-  for (const m of text.matchAll(/\b(Servo|LiquidCrystal_I2C|DHT|Stepper|NewPing)\s+(\w+)/g)) map.set(m[2], m[1]);
-  for (const m of text.matchAll(/\bString\s+(\w+)/g)) map.set(m[1], 'String');
+  for (const m of text.matchAll(/\b(?:struct|class)\s+(\w+)[^;{(]*\{/g)) {
+    let depth = 1;
+    let i = m.index + m[0].length;
+    let top = ''; // the text of the class itself, without the bodies of its functions
+    for (; i < text.length && depth; i++) {
+      if (text[i] === '{') depth++;
+      else if (text[i] === '}') depth--;
+      else if (depth === 1) top += text[i];
+    }
+    const names = new Set();
+    for (const f of top.replace(/\([^()]*\)/g, '()').matchAll(/\b(\w+)\s*(?:\[[^\]]*\]\s*)*(\(|[;,=])/g)) if (!/^\d/.test(f[1]) && f[1] !== m[1]) names.add(f[1] + (f[2] === '(' ? '()' : ''));
+    map.set(m[1], [...names]);
+  }
+  return map;
+}
+/** Variables of the sketch that are objects: name → class. */
+function objectsIn(text, classes) {
+  const map = new Map();
+  if (!classes.length) return map;
+  for (const m of text.matchAll(new RegExp(`\\b(${classes.join('|')})\\b\\s*[*&]?\\s*(\\w+)`, 'g'))) map.set(m[2], m[1]);
   return map;
 }
 
 function identifiersIn(text) {
   const out = new Set();
-  for (const m of text.matchAll(/\b(?:int|long|float|double|bool|boolean|byte|char|word|String|unsigned\s+(?:int|long|char)|uint8_t|uint16_t|uint32_t|void)\s+(\w+)/g)) out.add(m[1]);
+  for (const m of text.matchAll(/\b(?:int|long|float|double|bool|boolean|byte|char|word|String|auto|unsigned\s+(?:int|long|char)|u?int(?:8|16|32|64)_t|void)\s+[*&]?\s*(\w+)/g)) out.add(m[1]);
   for (const m of text.matchAll(/#define\s+(\w+)/g)) out.add(m[1]);
   return [...out];
 }
 
-function arduinoCompletions(ctx) {
-  const text = ctx.state.doc.toString();
+function arduinoCompletions(ctx, tabs) {
   const line = ctx.state.doc.lineAt(ctx.pos);
   const before = line.text.slice(0, ctx.pos - line.from);
-
-  const inc = /#include\s*[<"]([\w.]*)$/.exec(before);
+  const known = knownNames();
+  const inc = /#include\s*([<"])([\w.]*)$/.exec(before);
   if (inc) {
-    return { from: ctx.pos - inc[1].length, options: INCLUDES.map((l) => ({ label: l, type: 'namespace', apply: l + '>' })) };
+    const own = Object.keys(tabs).filter((n) => /\.h(pp)?$/.test(n));
+    const list = inc[1] === '"' ? own : known.libraries;
+    return { from: ctx.pos - inc[2].length, options: list.map((l) => ({ label: l, type: 'namespace', apply: l + (inc[1] === '"' ? '"' : '>') })) };
   }
 
-  const member = /(\w+)\.(\w*)$/.exec(before);
+  const text = bare([ctx.state.doc.toString(), ...Object.values(tabs)].join('\n'));
+  const member = /(\w+)(?:\[[^\]]*\])?(\.|->)(\w*)$/.exec(before);
   if (member) {
-    const [, obj, partial] = member;
-    const from = ctx.pos - partial.length;
-    let entries = null;
-    if (obj === 'Serial') entries = Object.entries(SERIAL_DOC).map(([k, [snip, info]]) => snippetCompletion(snip, { label: k, type: 'method', info }));
-    else if (obj === 'Wire') entries = KNOWN_NAMES.wire.map((k) => ({ label: k, type: 'method', apply: k + '()' }));
-    else {
-      const cls = objectsIn(text).get(obj);
-      if (cls === 'String') entries = Object.entries(STRING_DOC).map(([k, snip]) => snippetCompletion(snip, { label: k, type: 'method' }));
-      else if (cls) {
-        entries = Object.keys(LIB_META[cls].methods).map((k) => snippetCompletion(LIB_DOC[cls]?.[k] ?? `${k}()`, { label: k, type: 'method', detail: cls }));
-      }
-    }
-    return entries ? { from, options: entries, validFor: /^\w*$/ } : null;
+    const [, name, , partial] = member;
+    const own = ownTypes(text);
+    const cls = known.objects[name] ?? objectsIn(text, [...known.classes, 'String', ...own.keys()]).get(name);
+    if (!cls) return null;
+    const docs = LIB_DOC[cls] ?? {};
+    const options = own.has(cls)
+      ? own.get(cls).map((k) => ({ label: k.replace('()', ''), type: k.endsWith('()') ? 'method' : 'property', apply: k, detail: cls }))
+      : known.methods(cls).map((k) => {
+          const [snip, info] = [].concat(docs[k] ?? `${k}()`);
+          return snippetCompletion(snip, { label: k, type: 'method', info, detail: name in known.objects || cls === 'String' ? undefined : cls });
+        });
+    return { from: ctx.pos - partial.length, options, validFor: /^\w*$/ };
   }
 
   const word = ctx.matchBefore(/\w+/);
   if (!word || (word.from === word.to && !ctx.explicit)) return null;
   if (/\/\/.*$/.test(before) && !/".*\/\//.test(before)) return null; // inside a comment
+  const funcs = known.esp32 ? [...FUNCS.filter(([n]) => !ESP32_FUNCS.some(([m]) => m === n)), ...ESP32_FUNCS] : FUNCS;
+  const taken = new Set(funcs.map(([n]) => n));
+  const main = new Set(CONSTS);
   const options = [
-    ...FUNCS.map(([label, snip, info]) => snippetCompletion(snip, { label, type: 'function', info, boost: 1 })),
+    ...funcs.map(([label, snip, info]) => snippetCompletion(snip, { label, type: 'function', info, boost: 1 })),
     ...SNIPPETS,
     ...TYPES.map((label) => ({ label, type: 'type' })),
     ...KEYWORDS.map((label) => ({ label, type: 'keyword' })),
-    ...CONSTS.map((label) => ({ label, type: 'constant' })),
-    { label: 'Serial', type: 'variable', detail: 'serial monitor' },
-    ...['Servo', 'LiquidCrystal_I2C', 'DHT', 'Stepper', 'NewPing'].map((label) => ({ label, type: 'class', detail: 'library' })),
-    ...identifiersIn(text).map((label) => ({ label, type: 'variable', boost: -1 })),
+    ...known.constants.map((label) => ({ label, type: 'constant', boost: main.has(label) ? 0 : -2 })),
+    ...known.functions.filter((n) => !taken.has(n)).map((label) => ({ label, type: 'function', boost: -2 })),
+    ...Object.keys(known.objects).map((label) => ({ label, type: 'variable', detail: OBJECT_DOC[label] })),
+    ...known.classes.map((label) => ({ label, type: 'class', detail: 'library' })),
+    ...[...ownTypes(text).keys()].map((label) => ({ label, type: 'class' })),
+    ...identifiersIn(text).filter((n) => !taken.has(n)).map((label) => ({ label, type: 'variable', boost: -1 })),
   ];
   return { from: word.from, options, validFor: /^\w*$/ };
 }
@@ -254,23 +320,37 @@ function arduinoCompletions(ctx) {
 // ---------------------------------------------------------------- editor
 
 /**
+ * The code of a sketch: sketch.ino and any extra tabs, of which one is on screen.
  * @param parent  element to mount into
- * @param opts    { doc, onChange(text), onCheck(result), onRun() }
+ * @param opts    { doc, onChange(), onCheck(result), onRun(), onSave() }
  */
 export function createCodeEditor(parent, { doc = '', onChange, onCheck, onRun, onSave } = {}) {
   let lastResult = null;
-  let runtimeError = null; // { line, message } shown until the code changes
+  let runtimeError = null; // { line, file, message } shown until the code changes
   let lineClick = null; // called with the line number when a line number is clicked
+  let onTabs = null; // called when tabs come, go or are switched
+
+  // The tab on screen lives in the view, the others wait here. '' is the sketch itself.
+  let open = '';
+  let names = [];
+  const waiting = new Map();
+  const stateOf = (name) => (name === open ? view.state : waiting.get(name));
+  const textOf = (name) => stateOf(name).doc.toString();
+  const files = () => Object.fromEntries(names.map((n) => [n, textOf(n)]));
+
+  const checkNow = () => {
+    lastResult = compile(textOf(''), files());
+    onCheck?.(lastResult);
+    return lastResult;
+  };
 
   const lint = linter(
     (view) => {
-      const text = view.state.doc.toString();
-      const res = compile(text);
-      lastResult = res;
-      onCheck?.(res);
+      const res = checkNow();
       const docLines = view.state.doc.lines;
       const diags = [];
       const add = (e, prefix = '') => {
+        if ((e.file ?? '') !== open) return;
         const ln = view.state.doc.line(Math.min(Math.max(1, e.line), docLines));
         const col = Math.max(0, Math.min((e.col ?? 1) - 1, ln.length));
         let from = ln.from + col;
@@ -288,68 +368,128 @@ export function createCodeEditor(parent, { doc = '', onChange, onCheck, onRun, o
       if (runtimeError) add(runtimeError, 'Runtime error: ');
       return diags;
     },
-    { delay: 450 },
+    { delay: 450, needsRefresh: (u) => u.transactions.some((tr) => tr.effects.some((e) => e.is(recheck))) },
   );
 
-  const view = new EditorView({
-    parent,
-    state: EditorState.create({
-      doc,
-      extensions: [
-        lineNumbers({
-          domEventHandlers: {
-            mousedown: (v, block) => {
-              if (!lineClick) return false;
-              v.contentDOM.blur(); // keys keep working as lesson shortcuts
-              lineClick(v.state.doc.lineAt(block.from).number);
-              return true;
-            },
-          },
-        }),
-        highlightActiveLineGutter(),
-        foldGutter({ openText: '▾', closedText: '▸' }),
-        highlightSpecialChars(),
-        history(),
-        drawSelection(),
-        dropCursor(),
-        indentUnit.of('  '),
-        EditorState.tabSize.of(2),
-        indentOnInput(),
-        bracketMatching(),
-        closeBrackets(),
-        autocompletion({ override: [arduinoCompletions], icons: true, activateOnTypingDelay: 80 }),
-        rectangularSelection(),
-        highlightActiveLine(),
-        highlightSelectionMatches(),
-        cpp(),
-        syntaxHighlighting(highlight),
-        theme,
-        lint,
-        lintGutter(),
-        marksField,
-        spotField,
-        keymap.of([
-          { key: 'Mod-Enter', run: () => (onRun?.(), true) },
-          { key: 'Mod-s', run: () => (onSave?.(), true), preventDefault: true },
-          ...closeBracketsKeymap,
-          ...defaultKeymap,
-          ...searchKeymap,
-          ...historyKeymap,
-          ...foldKeymap,
-          ...completionKeymap,
-          indentWithTab,
-        ]),
-        EditorView.updateListener.of((u) => {
-          if (!u.docChanged) return;
-          runtimeError = null;
-          if (!u.transactions.some((tr) => tr.annotation(External))) onChange?.(u.state.doc.toString());
-        }),
-      ],
+  const newState = (text) => EditorState.create({ doc: text, extensions });
+  const extensions = [
+    lineNumbers({
+      domEventHandlers: {
+        mousedown: (v, block) => {
+          if (!lineClick) return false;
+          v.contentDOM.blur(); // keys keep working as lesson shortcuts
+          lineClick(v.state.doc.lineAt(block.from).number);
+          return true;
+        },
+      },
     }),
-  });
+    highlightActiveLineGutter(),
+    foldGutter({ openText: '▾', closedText: '▸' }),
+    highlightSpecialChars(),
+    history(),
+    drawSelection(),
+    dropCursor(),
+    indentUnit.of('  '),
+    EditorState.tabSize.of(2),
+    indentOnInput(),
+    bracketMatching(),
+    closeBrackets(),
+    autocompletion({ override: [(ctx) => arduinoCompletions(ctx, open ? { ...files(), [open]: '', 'sketch.ino': textOf('') } : files())], icons: true, activateOnTypingDelay: 80 }),
+    rectangularSelection(),
+    highlightActiveLine(),
+    highlightSelectionMatches(),
+    cpp(),
+    syntaxHighlighting(highlight),
+    theme,
+    lint,
+    lintGutter(),
+    marksField,
+    spotField,
+    keymap.of([
+      { key: 'Mod-Enter', run: () => (onRun?.(), true) },
+      { key: 'Mod-s', run: () => (onSave?.(), true), preventDefault: true },
+      ...closeBracketsKeymap,
+      ...defaultKeymap,
+      ...searchKeymap,
+      ...historyKeymap,
+      ...foldKeymap,
+      ...completionKeymap,
+      indentWithTab,
+    ]),
+    EditorView.updateListener.of((u) => {
+      if (!u.docChanged) return;
+      runtimeError = null;
+      if (!u.transactions.some((tr) => tr.annotation(External))) onChange?.();
+    }),
+  ];
+  const view = new EditorView({ parent, state: newState(doc) });
+  const lintNow = () => {
+    view.dispatch({ effects: recheck.of(null) });
+    forceLinting(view);
+  };
+
+  function show(name) {
+    if (name === open || (name && !names.includes(name))) return;
+    waiting.set(open, view.state);
+    open = name;
+    view.setState(waiting.get(name));
+    waiting.delete(name);
+    onTabs?.();
+    lintNow();
+  }
 
   return {
     view,
+    /** The tab on screen: '' for the sketch, or a name such as 'pitches.h'. */
+    get open() {
+      return open;
+    },
+    show,
+    /** Names of the extra tabs. */
+    get names() {
+      return [...names];
+    },
+    /** The extra tabs: { name: text } */
+    get files() {
+      return files();
+    },
+    text: textOf,
+    /** Adds a tab and opens it. One with this name gets the new text. */
+    add(name, text) {
+      if (names.includes(name)) this.remove(name);
+      names.push(name);
+      waiting.set(name, newState(text));
+      show(name);
+    },
+    rename(name, to) {
+      names = names.map((n) => (n === name ? to : n));
+      if (open === name) open = to;
+      else {
+        waiting.set(to, waiting.get(name));
+        waiting.delete(name);
+      }
+      onTabs?.();
+      lintNow();
+    },
+    remove(name) {
+      if (open === name) show('');
+      names = names.filter((n) => n !== name);
+      waiting.delete(name);
+      onTabs?.();
+      lintNow();
+    },
+    /** Opens another sketch: its text and its extra tabs. */
+    load(text, tabs = {}) {
+      show('');
+      names = Object.keys(tabs);
+      waiting.clear();
+      for (const n of names) waiting.set(n, newState(tabs[n]));
+      onTabs?.();
+      this.value = text;
+    },
+    set onTabs(fn) {
+      onTabs = fn;
+    },
     /** Highlights every occurrence of `text` (or [from, to] ranges); highlight() with nothing clears. */
     highlight(what) {
       let ranges = [];
@@ -360,8 +500,9 @@ export function createCodeEditor(parent, { doc = '', onChange, onCheck, onRun, o
       view.dispatch({ effects: setMarks.of(ranges) });
       return ranges.length;
     },
-    /** Lights up these line numbers (from 1) and dims the others; an empty list clears. */
+    /** Lights up these line numbers (from 1) of the sketch and dims the others; an empty list clears. */
     spotlight(lines) {
+      if (lines.length) show('');
       const effects = [setSpot.of(lines)];
       if (lines.length) effects.push(EditorView.scrollIntoView(view.state.doc.line(Math.min(lines[0], view.state.doc.lines)).from, { y: 'nearest' }));
       view.dispatch({ effects });
@@ -369,23 +510,22 @@ export function createCodeEditor(parent, { doc = '', onChange, onCheck, onRun, o
     set onLineClick(fn) {
       lineClick = fn;
     },
+    /** The sketch itself. */
     get value() {
-      return view.state.doc.toString();
+      return textOf('');
     },
     set value(text) {
+      show('');
       view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, annotations: External.of(true) });
-      forceLinting(view);
+      lintNow();
     },
-    /** Latest check result (compiles now if the linter hasn't run yet). */
-    check() {
-      lastResult = compile(view.state.doc.toString());
-      onCheck?.(lastResult);
-      return lastResult;
-    },
+    /** Checks the code now, without waiting for the pause after typing. */
+    check: checkNow,
     get result() {
       return lastResult;
     },
-    goto(line, col = 1) {
+    goto(line, col = 1, file = null) {
+      show(file ?? '');
       const ln = view.state.doc.line(Math.min(Math.max(1, line), view.state.doc.lines));
       const pos = ln.from + Math.min(Math.max(0, col - 1), ln.length);
       view.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: 'center' }) });
@@ -393,12 +533,12 @@ export function createCodeEditor(parent, { doc = '', onChange, onCheck, onRun, o
     },
     showRuntimeError(err) {
       runtimeError = err;
-      forceLinting(view);
+      lintNow();
     },
     clearRuntimeError() {
       if (!runtimeError) return;
       runtimeError = null;
-      forceLinting(view);
+      lintNow();
     },
     focus() {
       view.focus();

@@ -81,6 +81,7 @@ body.teach:not(.show-parts) .palette { visibility: hidden; overflow: hidden; bor
 body.teach .menu, body.teach #helpBtn, body.teach #toggleCode, body.teach .hint, body.teach .toasts, body.teach .vsplit { visibility: hidden; }
 body.teach .project-name { pointer-events: none; width: 320px; font-size: 18px; }
 body.teach .cm-editor { font-size: 19px; }
+body.teach .file-add { display: none; }
 body.teach .wire-line { stroke-width: 3.6; }
 body.teach .wire-shadow { stroke-width: 5; }
 body.teach:not(.show-serial) .serial-panel, body.teach:not(.show-serial) .hsplit { display: none; }

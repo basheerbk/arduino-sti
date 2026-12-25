@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node src/arduino/engine.test.mjs && node supabase/functions/payments/handler.test.mjs"
   },
   "author": "",
   "license": "ISC",

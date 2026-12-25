@@ -41,7 +41,7 @@
         <button id="openProject" class="tb-btn" title="Open a project file (.json)"><span data-icon="open"></span><span class="lbl">Open</span></button>
         <button id="saveProject" class="tb-btn" title="Download this project (Ctrl+S)"><span data-icon="download"></span><span class="lbl">Save</span></button>
         <button id="shareProject" class="tb-btn" title="Copy a link to this project"><span data-icon="share"></span><span class="lbl">Share</span></button>
-        <input id="projectFile" type="file" accept=".json,.ino,application/json" hidden />
+        <input id="projectFile" type="file" accept=".json,.ino,.h,.hpp,.cpp,.c,application/json" hidden />
       </nav>
 
       <div class="run-group">
@@ -88,7 +88,7 @@
       <section class="side" id="side" aria-label="Code and serial monitor">
         <div class="panel code-panel">
           <div class="panel-head">
-            <span class="file-tab"><span data-icon="code" data-size="14"></span>sketch.ino</span>
+            <div id="fileTabs" class="file-tabs"></div>
             <button id="problemsBadge" class="badge ok" title="Problems in the sketch"><span data-icon="check" data-size="13"></span><span class="txt">No problems</span></button>
             <span class="spacer"></span>
             <span id="runNote" class="run-note" hidden>Edits apply on restart</span>

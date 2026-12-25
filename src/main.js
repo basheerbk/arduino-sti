@@ -5,6 +5,7 @@ import { buildNetlist } from './circuit/netlist.js';
 import { BOARDS, boardPart, currentBoard, setBoard } from './boards.js';
 import { Engine } from './sim/engine.js';
 import { PROJECTS, DEFAULT_PROJECT } from './projects.js';
+import { fileTabs, cleanFiles } from './ui/file-tabs.js';
 import { createCodeEditor } from './ui/code-editor.js';
 import { h, modal, confirmBox, toast, encodeProject, decodeProject } from './ui/dialogs.js';
 import { icon, renderIcons } from './ui/icons.js';
@@ -109,6 +110,15 @@ const code = createCodeEditor($('codeHost'), {
   onSave: () => saveFile(),
 });
 
+fileTabs($('fileTabs'), code, () => {
+  dirty = true;
+  if (engine) $('runNote').hidden = false;
+  save();
+});
+
+/** Where a problem is: "line 12", or "pitches.h:12" in another tab. */
+const placeOf = (p) => (p.file ? `${p.file}:${p.line}` : `line ${p.line}`);
+
 function renderProblems(open) {
   const list = runtimeProblem ? [...lastProblems, { ...runtimeProblem, runtime: true }] : lastProblems;
   const badge = $('problemsBadge');
@@ -118,8 +128,8 @@ function renderProblems(open) {
   badge.innerHTML = `${icon(n ? 'alert' : 'check', 13)}<span class="txt">${n ? `${n} problem${n > 1 ? 's' : ''}` : 'No problems'}</span>`;
   box.innerHTML = '';
   for (const p of list) {
-    const row = h('button', `problem${p.runtime ? ' runtime' : ''}`, h('span', 'ln', p.runtime ? `line ${p.line} ⚡` : `line ${p.line}`), h('span', null, p.runtime ? `Runtime error: ${p.message}` : p.message));
-    row.onclick = () => code.goto(p.line, p.col ?? 1);
+    const row = h('button', `problem${p.runtime ? ' runtime' : ''}`, h('span', 'ln', p.runtime ? `${placeOf(p)} ⚡` : placeOf(p)), h('span', null, p.runtime ? `Runtime error: ${p.message}` : p.message));
+    row.onclick = () => code.goto(p.line, p.col ?? 1, p.file);
     box.append(row);
   }
   $('codeBadge').hidden = !n;
@@ -399,7 +409,8 @@ function setHint(text) {
 const projectName = $('projectName');
 
 function currentProject() {
-  return { version: 2, name: projectName.value.trim() || 'Untitled project', code: code.value, ...editor.toJSON() };
+  const files = code.names.length ? { files: code.files } : {}; // the extra tabs
+  return { version: 2, name: projectName.value.trim() || 'Untitled project', code: code.value, ...files, ...editor.toJSON() };
 }
 
 let saveTimer = 0;
@@ -419,7 +430,7 @@ async function loadProject(p, name) {
   clearTimeout(saveTimer);
   if (engine) stop();
   projectName.value = (typeof p?.name === 'string' ? p.name : name ?? 'Untitled project').slice(0, 100);
-  code.value = typeof p?.code === 'string' ? p.code : EMPTY_SKETCH;
+  code.load(typeof p?.code === 'string' ? p.code : EMPTY_SKETCH, cleanFiles(p?.files));
   runtimeProblem = null;
   clearSerial();
   await editor.load(circuit);
@@ -481,6 +492,17 @@ $('projectFile').addEventListener('change', async (e) => {
       dirty = true;
       save();
       toast(`Loaded ${file.name} into the code editor (circuit unchanged)`, 'ok');
+      return;
+    }
+    if (/\.(h|hpp|cpp|c)$/i.test(file.name)) {
+      const [name] = Object.keys(cleanFiles({ [file.name]: text }));
+      if (!name) throw new Error('its name or size does not fit a tab');
+      const old = code.names.includes(name) ? code.text(name) : '';
+      if (old.trim() && old !== text && !(await confirmBox(`The tab ${name} gets the text of this file. What is in it now will be gone.`, { title: `Replace ${name}?`, ok: 'Replace' }))) return;
+      code.add(name, text);
+      dirty = true;
+      save();
+      toast(`Added ${name} as a tab`, 'ok');
       return;
     }
     const p = JSON.parse(text);
@@ -612,7 +634,7 @@ function start() {
     const n = res.errors.length;
     toast(`Fix ${n === 1 ? 'the problem' : `${n} problems`} in the sketch first`, 'error');
     if (phone.matches) setView('code');
-    code.goto(res.errors[0].line, res.errors[0].col);
+    code.goto(res.errors[0].line, res.errors[0].col, res.errors[0].file);
     return;
   }
   runtimeProblem = null;
@@ -644,11 +666,11 @@ function run(program) {
       runtimeProblem = err;
       code.showRuntimeError(err);
       renderProblems(true);
-      toast(`Runtime error on line ${err.line}: ${err.message}`, 'error', 5000);
+      toast(`Runtime error, ${placeOf(err)}: ${err.message}`, 'error', 5000);
       stop();
       $('runPill').hidden = false;
       $('runPill').classList.add('error');
-      $('simTime').textContent = `Stopped · line ${err.line}`;
+      $('simTime').textContent = `Stopped · ${placeOf(err)}`;
     },
     onFrame(eng, dt) {
       boardEl.ledTX = performance.now() < txUntil;
@@ -855,13 +877,21 @@ $('zoomFit').addEventListener('click', () => editor.fit());
 // ======================================================================= Help & welcome
 
 function openHelp() {
+  const esp32 = currentBoard().type === 'esp32';
   const libs = [
-    ['Servo.h', 'Servo · attach, write, read'],
+    [esp32 ? 'ESP32Servo.h' : 'Servo.h', 'Servo · attach, write, read'],
     ['LiquidCrystal_I2C.h', 'LCD 16×2 · init, backlight, setCursor, print, createChar'],
     ['DHT.h', 'DHT11 · begin, readTemperature, readHumidity'],
     ['Stepper.h', 'Stepper · setSpeed, step'],
     ['NewPing.h', 'HC-SR04 · ping_cm, ping_median'],
     ['Wire.h', 'I2C · beginTransmission, write, endTransmission'],
+    ...(esp32
+      ? [
+          ['Preferences.h', 'Values that stay after a reset · begin, putInt, getInt'],
+          ['Ticker.h', 'Calls a function again and again · attach, once, detach'],
+        ]
+      : []),
+    ['EEPROM.h', 'Memory that stays after a reset · read, write, put, get'],
   ];
   const keys = [
     ['Ctrl + Enter', 'Start / restart the simulation'],
@@ -873,19 +903,24 @@ function openHelp() {
     ['Mouse wheel', 'Zoom · drag empty space to pan'],
     ['Ctrl + Space', 'Code suggestions'],
   ];
+  const licences = h('a', null, 'All open-source licences');
+  licences.href = '/licenses.txt';
+  licences.target = '_blank';
   const box = h(
     'div',
     'help',
     h('h3', null, 'How it works'),
-    h('p', null, 'Your sketch runs right here in the browser — no upload and no compiler. The simulator understands the Arduino language and the libraries for the parts in this kit, and checks your code as you type. An int is 16-bit on the Uno and 32-bit on the ESP32, like on the real boards. Wi-Fi and Bluetooth are not simulated.'),
-    h('h3', null, 'Libraries you can #include'),
+    h('p', null, 'Your sketch runs right here in the browser, with nothing to install or upload. The simulator understands the Arduino language and the libraries for the parts in this kit, and checks your code as you type. Use + next to sketch.ino to add more files, such as pitches.h. An int is 16-bit on the Uno and 32-bit on the ESP32, like on the real boards. Wi-Fi and Bluetooth are not simulated.'),
+    h('h3', null, `Libraries you can #include on the ${currentBoard().name}`),
     h('div', 'lib-grid', ...libs.map(([n, d]) => h('div', 'lib', h('b', null, n), d))),
     h('h3', null, 'Built in'),
-    h('p', null, 'pinMode, digitalWrite/Read, analogRead/Write (PWM), delay, millis, micros, tone, pulseIn, attachInterrupt, map, constrain, random, math functions, Serial (print, read, parseInt…), String, arrays, sprintf and dtostrf.'),
+    h('p', null, 'pinMode, digitalWrite/Read, analogRead/Write (PWM), delay, millis, micros, tone, pulseIn, attachInterrupt, map, constrain, random, math functions, Serial (print, read, parseInt…), String and sprintf. From C++: arrays, structs, classes, pointers, references, enums and simple templates.'),
+    esp32 ? h('p', null, 'Only on the ESP32: Serial.printf, ledcWrite, dacWrite, touchRead, deep sleep, and FreeRTOS tasks, queues, semaphores and timers.') : null,
     h('h3', null, 'Not available'),
-    h('p', null, 'Other libraries, pointers (except char* text), structs and classes. The simulator tells you when something isn’t supported.'),
+    h('p', null, 'Other libraries, SD cards, SPI and timer interrupts (ISR). The simulator tells you when something isn’t supported.'),
     h('h3', null, 'Keyboard'),
     h('div', 'keys', ...keys.flatMap(([k, d]) => [h('span', null, ...k.split(' / ').flatMap((x, i) => [i ? ' / ' : '', h('kbd', null, x)])), h('span', null, d)])),
+    h('p', 'credits', 'Many part drawings are from wokwi-elements, © 2020 Uri Shaked, MIT licence. ', licences),
   );
   modal(box, { title: 'Help' });
 }
