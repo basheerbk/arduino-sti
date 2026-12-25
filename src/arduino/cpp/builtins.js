@@ -472,6 +472,8 @@ const COMMON = {
     memcpy(mem,cmem,uint):mem memmove(mem,cmem,uint):mem=memcpy memset(mem,int,uint):mem memcmp(cmem,cmem,uint):int memchr(cmem,int,uint):mem
     atoi(text):int atol(text):long=toLong atof(text):double=toDouble strtol(cchar*,buf*,int):long strtoul(cchar*,buf*,int):ulong
     strtod(cchar*,buf*):double itoa(int,buf,int):buf ltoa(long,buf,int):buf=itoa utoa(uint,buf,int):buf=itoa ultoa(ulong,buf,int):buf=itoa
+    _simFont(uint,uint):u8=letterColumn *_simShow(int,mem,uint)=showPixels
+    _simIrOn(mem,u8,uint,uint,uint,bool)=irOn _simIrOff(mem)=irOff _simIrSeen(mem)=irSeen _simIrRaw(mem):mem=irRaw _simIrLed(int)=irLed
     dtostrf(double,int,int,buf):buf malloc(uint):mem calloc(uint,uint):mem realloc(mem,uint):mem free(mem) *qsort(mem,uint,uint,cmp)
   `),
   // the same functions with a text in PROGMEM
@@ -696,4 +698,4 @@ const FOR = { uno: Object.assign(Object.create(null), COMMON, UNO), esp32: Objec
 export const builtins = () => (target.wide ? FOR.esp32 : FOR.uno);
 export const otherBuiltins = () => (target.wide ? FOR.uno : FOR.esp32);
 /** Names for the editor's suggestions. */
-export const functionNames = (esp32) => Object.keys(esp32 ? FOR.esp32 : FOR.uno).filter((n) => !/_P$|_near$|^(portE|taskE|log_|va_|esp_task_wdt|disableCore)/.test(n));
+export const functionNames = (esp32) => Object.keys(esp32 ? FOR.esp32 : FOR.uno).filter((n) => !/_P$|_near$|^(_sim|portE|taskE|log_|va_|esp_task_wdt|disableCore)/.test(n));

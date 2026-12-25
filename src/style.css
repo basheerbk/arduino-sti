@@ -311,8 +311,12 @@ svg.pins {
 .canvas.drawing .pin-hit { stroke: rgba(0, 151, 157, 0.55); stroke-width: 0.6; }
 /* While running, a part covers the breadboard holes under it, so a press on it never lands on a hole. */
 .canvas.locked .part { isolation: isolate; }
+/* … and a wire across a joystick or a key doesn't catch the press. */
+.canvas.locked .wire-hit { pointer-events: none; }
 .canvas.locked .pin-hit { cursor: help; }
 .canvas.locked .pin-hit:hover { fill: rgba(255, 196, 0, 0.75); }
+/* IR light, which nobody can see: the remote that sends it and the receiver that gets it. */
+.part > .infrared { filter: drop-shadow(0 0 5px #b26bff) drop-shadow(0 0 2px #b26bff); }
 
 .wire-layer {
   position: absolute;

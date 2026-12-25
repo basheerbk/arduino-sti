@@ -76,6 +76,9 @@ export function convNum(c, a, b) {
   return wrapInt(c, b);
 }
 
+/** The pointer to the first element of an array. An object is its own pointer. */
+const startOf = (c, t) => (t.k === 'arr' && isWhole(t.of) ? `$.first(${c})` : `$.p(${c})`);
+
 export class ExprGen {
   err(msg, node) {
     return errAt(msg, node?.at ?? node);
@@ -166,7 +169,7 @@ export class ExprGen {
   decay(r) {
     if (r.t.k !== 'arr') return r;
     const t = ptr(r.t.of);
-    return { t, text: r.text, lit: r.lit, from: r.t, get c() { return r.ptr ?? `$.p(${r.c})`; } };
+    return { t, text: r.text, lit: r.lit, from: r.t, get c() { return r.ptr ?? startOf(r.c, r.t); } };
   }
   /** The text of a String, char* or char array, as code for a JavaScript string. */
   textOf(r, node) {
@@ -653,6 +656,7 @@ export class ExprGen {
       if (!s) {
         const r = this.ident(x);
         if (r.t.k === 'fn' || r.t.k === 'overload' || r.t.k === 'ptr') return r;
+        if (isObj(r.t)) return { c: r.c, t: ptr(r.t) }; // &Wire
       }
     }
     if (x.k === 'id' && x.q?.k === 'cls' && !this.find(x)) throw this.err(`pointers to member functions aren't supported in the simulator`, e);
@@ -824,7 +828,7 @@ export class ExprGen {
     if (same(x, y)) return r.c;
     if (y.k === 'void') {
       this.rawTarget(r);
-      return r.arr ? `$.p(${r.arr})` : r.c;
+      return r.arr ? startOf(r.arr, x) : r.c;
     }
     if (isWhole(x) && isWhole(y) && this.isBase(y, x)) return r.c;
     // the Uno's compiler lets these pass with a warning, the ESP32's does not
@@ -898,9 +902,9 @@ export class ExprGen {
     }
     if (y.k === 'void') {
       this.rawTarget(r);
-      return out(r.arr ? `$.p(${r.arr})` : r.c);
+      return out(r.arr ? startOf(r.arr, x) : r.c);
     }
-    const c = r.arr ? `$.p(${r.arr})` : r.c;
+    const c = r.arr ? startOf(r.arr, x) : r.c;
     if (nk(y)) {
       this.rawTarget(r);
       if (isObj(x)) throw this.err(`a '${typeName(x)}' can't be looked at byte by byte in the simulator`, node);
@@ -1038,8 +1042,12 @@ export class ExprGen {
       const s = this.find(f);
       if (s && !s.field) return this.callThrough(this.read(this.symPlace(this.use(s, f), f)), e, f.name);
       if (s) return this.callThrough(this.expr(f), e, f.name);
-      if (!f.q || f.q.k === 'cls') {
+      if ((!f.q || f.q.k === 'cls') && !f.up) {
         const own = this.ownMethods(f);
+        // print("…") inside a class that inherits from Print
+        if (!f.q && this.ctx.cls && this.ctx.self && this.meansPrint(this.ctx.cls, f.name, own?.list, e.args)) {
+          return this.objCall({ c: '$this', t: { k: 'obj', name: this.objBase(this.ctx.cls) } }, f, e.args, e, stmt);
+        }
         if (own) return this.callMethod(own.list, own.self, e.args, e, f.name, !!f.q);
       }
       if (f.q) throw this.err(`'${f.name}' is not a member of '${typeName(f.q)}'`, f);

@@ -6,6 +6,8 @@
 // objects in an array know their array ($a) and their place in it ($i).
 // "Raw" objects keep their numbers in real bytes ($v), because the sketch looks at them that way.
 
+import { LETTERS } from './libs/adafruit.js';
+
 /** Something the sketch does wrong while it runs. The simulator shows it with the line. */
 export class SketchError extends Error {}
 
@@ -221,6 +223,24 @@ export const MEMORY = {
     if (C.prototype.$dtor) yield* C.prototype.$dtor(o);
   },
 
+  /** Makes a class of the sketch that inherits from Print printable: print() hands its text to write(). */
+  printer(C) {
+    Object.assign(C.prototype, {
+      *out(s) {
+        if (this.$v_writeAll) return yield* this.$v_writeAll(this, new Ptr(Uint8Array.from(s, (c) => c.charCodeAt(0)), 0), s.length);
+        let n = 0;
+        for (let i = 0; i < s.length; i++) {
+          const did = yield* this.$v_write(this, s.charCodeAt(i) & 255);
+          if (!did) break;
+          n += did;
+        }
+        return n;
+      },
+      flush() {},
+      availableForWrite: () => 0,
+    });
+  },
+
   // ---------- arrays
 
   filled(dims, v) {
@@ -384,8 +404,19 @@ export const MEMORY = {
     const k = a ? a.indexOf(c & 255) : -1;
     return k < 0 ? null : this.move(p instanceof Ptr ? p : this.as(p, Uint8Array), k);
   },
+  /** What malloc() has handed out so far has to fit next to the global variables and the stack. */
   malloc(n) {
-    return n > (this.wide ? 300000 : 2000) ? null : new Ptr(new Uint8Array(Math.max(1, n)), 0);
+    const size = n + 2;
+    const { used } = this.program.memory ?? { used: 0 };
+    if (this.heap + size > (this.wide ? 300000 - used : 1880 - used)) return null;
+    const a = new Uint8Array(Math.max(1, n));
+    this.reserve(size);
+    a.$heap = size;
+    return new Ptr(a, 0);
+  },
+  reserve(size) {
+    this.heap += size;
+    this.longest -= size;
   },
   calloc(n, size) {
     return this.malloc(n * size);
@@ -393,9 +424,17 @@ export const MEMORY = {
   realloc(p, n) {
     const to = this.malloc(n);
     if (p !== null && to) this.memcpy(to, p, n);
+    if (to) this.free(p);
     return to;
   },
-  free() {},
+  free(p) {
+    const size = p?.a?.$heap;
+    if (!size) return;
+    p.a.$heap = 0;
+    this.reserve(-size);
+  },
+  /** Column i (0 to 4) of a letter in the font of Adafruit_GFX: one bit for each dot. */
+  letterColumn: (c, i) => LETTERS[c * 5 + i] ?? 0,
 
   // ---------- 64-bit numbers (exact up to 2^53, like every JavaScript number)
 

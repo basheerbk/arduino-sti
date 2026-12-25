@@ -214,13 +214,19 @@ function evalCondition(toks, macros, env, at) {
  * @param source  the sketch
  * @param tabs    other tabs: { 'name.h': text }
  * @param env     { macros: Map, constant(name), isConstant(name), header(name, tok) → { src? } (throws if unknown), hasHeader(name) }
- * @returns { toks, files } files[f] is the tab's name (0 = the sketch)
+ * @returns { toks, files, from } files[f] is the tab's name (0 = the sketch). The text of a library
+ *   is a file '<Name.h>', and from.get(f) is the #include that brought it in.
  */
 export function preprocess(source, tabs, env) {
   const files = ['sketch.ino'];
+  const from = new Map();
   const macros = new Map(env.macros);
   macros.set('__LINE__', { make: (t) => ({ t: 'num', v: t.line, suf: '', raw: String(t.line) }) });
   macros.set('__FILE__', { make: (t) => ({ t: 'str', v: files[t.f], raw: JSON.stringify(files[t.f]) }) });
+  const now = new Date();
+  const text = (v) => ({ make: () => ({ t: 'str', v, raw: JSON.stringify(v) }) });
+  macros.set('__DATE__', text(`${now.toLocaleString('en-US', { month: 'short' })} ${String(now.getDate()).padStart(2)} ${now.getFullYear()}`));
+  macros.set('__TIME__', text([now.getHours(), now.getMinutes(), now.getSeconds()].map((x) => String(x).padStart(2, '0')).join(':')));
   macros.set('__COUNTER__', { make: () => ({ t: 'num', v: counter, suf: '', raw: String(counter++) }) });
   let counter = 0;
   let read = 0;
@@ -289,7 +295,8 @@ export function preprocess(source, tabs, env) {
           }
           if (!inc) throw fail('#include expects <FILENAME> or "FILENAME"');
           flush();
-          const tab = Object.hasOwn(tabs, inc) ? inc : null;
+          // <Fonts/FreeSans9pt7b.h> also finds a tab named FreeSans9pt7b.h
+          const tab = [inc, inc.split('/').pop()].find((name) => Object.hasOwn(tabs, name)) ?? null;
           if (tab) {
             if (once.has(tab)) break;
             let k = files.indexOf(tab);
@@ -300,7 +307,9 @@ export function preprocess(source, tabs, env) {
             const h = env.header(inc, at);
             if (h?.src && !once.has('<' + inc)) {
               once.add('<' + inc);
-              run(h.src, files.push(`<${inc}>`) - 1, depth + 1);
+              const k = files.push(`<${inc}>`) - 1;
+              from.set(k, at);
+              run(h.src, k, depth + 1);
               flush();
             }
           }
@@ -352,5 +361,5 @@ export function preprocess(source, tabs, env) {
   }
   flush();
   if (out.length > MOST_TOKENS) throw new CompileError('this sketch is too long for the simulator');
-  return { toks: out, files };
+  return { toks: out, files, from };
 }

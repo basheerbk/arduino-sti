@@ -12,6 +12,9 @@ import {
 
 const STMT_CYCLES = 8; // ~0.5 µs per statement
 const MAX_ERRORS = 8;
+// What a class that inherits from Print writes with: write(one byte) and write(buffer, length).
+const WRITE = '$v_write';
+const WRITE_ALL = '$v_writeAll';
 const isByte = (t) => !!nk(t) && layout(t)[0] === 1;
 const safeName = (s) => s.replace(/[^\w$]/g, (c) => `$${c.charCodeAt(0).toString(16)}`);
 const paramKey = (ps) => ps.map((p) => typeKey(p.t)).join(',');
@@ -200,7 +203,7 @@ export class Gen extends ExprGen {
       const params = ctx.self ? ['$this'] : [];
       let head = '';
       F.params.forEach((p, i) => {
-        const js = p.name ? `v_${p.name}` : `$p${i}`;
+        const js = p.name ? this.localName(p.name) : `$p${i}`;
         params.push(js);
         if (p.name) head += this.declareParam(p.name, js, p.t, p.node, ctx);
       });
@@ -244,6 +247,10 @@ export class Gen extends ExprGen {
     scope.set(name, sym);
     return sym;
   }
+  /** The JavaScript name of a local variable. One that hides another gets its own name: the lines before it, and ::name, still mean the other one. */
+  localName(name) {
+    return `v_${name}${this.globals.has(name) || this.scopes.some((s) => s.has(name)) ? `$${++this.count}` : ''}`;
+  }
   /** The variable, constant or field that a name stands for, or null. */
   find(e) {
     const { name } = e;
@@ -260,13 +267,13 @@ export class Gen extends ExprGen {
       if (m.field && !(this.ctx.self && this.derives(this.ctx.cls, q.d))) throw this.err(`'${typeName(q)}::${name}' belongs to an object — use it as object.${name}`, e);
       return m.methods ? null : m.sym ?? m;
     }
-    for (let i = this.scopes.length - 1; i >= 0; i--) {
+    for (let i = this.scopes.length - 1; i >= 0 && !e.up; i--) {
       const s = this.scopes[i].get(name);
       if (s) return s;
     }
-    const t = this.tenv?.names.get(name);
+    const t = e.up ? null : this.tenv?.names.get(name);
     if (t?.cv !== undefined) return t;
-    for (let d = this.ctx.cls; d; d = d.outer) {
+    for (let d = e.up ? null : this.ctx.cls; d; d = d.outer) {
       const m = this.classes.has(d) ? this.member(d, name) : null;
       if (m) return m.methods ? null : m.sym ?? m;
     }
@@ -316,7 +323,7 @@ export class Gen extends ExprGen {
     if (s?.field) return this.read(this.fieldPlace(this.selfObject(e), s.field, e));
     if (s) return this.read(this.symPlace(this.use(s, e), e));
     const { name } = e;
-    const own = this.ownMethods(e);
+    const own = e.up ? null : this.ownMethods(e);
     if (own) {
       const F = this.sig(own.list[0]);
       if (!F.isStatic) throw this.err(`'${name}' is a function of the class — call it with ${name}(), or use a lambda: [this]() { ${name}(); }`, e);
@@ -544,14 +551,26 @@ export class Gen extends ExprGen {
     }
     return all;
   }
-  /** Bytes of global variables, the way the compiler adds them up. */
-  globalBytes() {
+  slotCount(d) {
+    const names = new Set();
+    for (let x = d; x; x = this.classes.get(x)?.base) for (const list of this.classes.get(x)?.methods.values() ?? []) for (const F of list) if (F.slot) names.add(F.slot);
+    if (!this.objBase(d)) return names.size;
+    for (const n of [WRITE, WRITE_ALL]) names.delete(n);
+    return names.size + 4; // those of Print
+  }
+  /** Bytes of global variables, the way the compiler adds them up. code: the translated sketch. */
+  globalBytes(code) {
     const { syms, texts } = this.reached();
     let n = 0;
     for (const s of syms) {
       if (!s.global || s.progmem || (s.cv !== undefined && !s.box)) continue;
       if (target.wide && s.t.c) continue; // constants stay in flash there
       n += s.ref ? 2 : isObj(s.t) ? this.objBytes(s.t) : layout(s.t)[0];
+    }
+    // the table with the virtual functions of a class, if there are objects of exactly this class
+    if (!target.wide) {
+      const made = new Set(Array.from(code.matchAll(/new (C_[\w$]+)\(/g), (m) => m[1]));
+      for (const I of this.classes.values()) if (I.d.vtable && made.has(I.js)) n += 4 + 2 * this.slotCount(I.d);
     }
     if (!target.wide) for (const t of texts) n += t.length + 1;
     return n;
@@ -582,6 +601,24 @@ export class Gen extends ExprGen {
     for (let x = d; x; x = this.classes.get(x)?.base) if (x === base) return true;
     return false;
   }
+  /** The library class (Print) that a class of the sketch comes from, or null. */
+  objBase(d) {
+    for (let x = d; x; x = this.classes.get(x)?.base) if (this.classes.get(x)?.baseObj) return this.classes.get(x).baseObj;
+    return null;
+  }
+  /** Does this call mean a function of Print, and not one of the class itself? own: the functions of the class with this name. */
+  meansPrint(d, name, own, args) {
+    const base = this.objBase(d);
+    if (!base || !this.objMethod({ name: base }, name)) return false;
+    if (!own) return true;
+    if (name !== 'write') return false;
+    let using = false; // "using Print::write;"
+    for (let x = d; x; x = this.classes.get(x)?.base) using ||= !!(x.of ?? x).usings?.has('write');
+    if (!using || own.some((F) => F.node.params.length === args.length && args.length === 2)) return false;
+    if (args.length !== 1) return true;
+    const r = this.decay(this.expr(args[0]));
+    return isCharPtr(r.t) && !r.zero;
+  }
   /** Is type b the base class of type t (or the same)? */
   isBase(b, t) {
     if (isCls(b) && isCls(t)) return this.derives(t.d, b.d);
@@ -595,7 +632,7 @@ export class Gen extends ExprGen {
   defineClass(d, env) {
     const C = this.jsClass(d);
     const I = { d, env, js: C, base: null, baseObj: null, fields: new Map(), statics: new Map(), methods: new Map(), ctors: [], dtor: null, convs: [], anon: [], dyn: false, pures: new Map() };
-    Object.assign(d, { size: undefined, fields: I.fields, vtable: false, baseD: null });
+    Object.assign(d, { size: undefined, fields: I.fields, vtable: false, baseD: null, prints: false });
     this.aside(() => {
       if (d.base) {
         const b = this.ty(d.base);
@@ -606,7 +643,12 @@ export class Gen extends ExprGen {
           d.vtable = b.d.vtable;
           I.pures = new Map(B.pures);
           if (b.d.kind === 'union') throw this.err(`a union can't be a base class`, d);
-        } else if (isObj(b) && this.env.meta(b.name)?.inherit) I.baseObj = b.name;
+        } else if (isObj(b) && this.env.meta(b.name)?.inherit) {
+          I.baseObj = b.name;
+          d.vtable = true;
+          d.prints = true;
+          I.pures.set(WRITE, 'write'); // print() needs it, see $.printer()
+        }
         else throw this.err(`'${typeName(b)}' can't be used as a base class in the simulator`, d);
       }
       this.classes.set(d, I);
@@ -686,8 +728,13 @@ export class Gen extends ExprGen {
       over = this.info(b).methods.get(F.name)?.find((G) => G.slot && G.key === F.key && G.isConst === F.isConst) ?? null;
     }
     if (F.node.override && !over && !I.baseObj) throw this.err(`'${I.d.name}::${F.name}()' is marked override, but the base class has no such virtual function`, F.node);
+    if (F.name === 'write' && !F.isStatic && this.objBase(I.d)) {
+      const ps = F.node.params;
+      if (ps.length === 1 && nk(this.ty(ps[0].t)) === 'u8') F.slot = WRITE;
+      else if (ps.length === 2) F.slot = WRITE_ALL;
+    }
     if (over) F.slot = over.slot;
-    else if (F.node.virtual) F.slot = `$v_${safeName(F.name)}$${++this.count}`;
+    else if (F.node.virtual && !F.slot) F.slot = `$v_${safeName(F.name)}$${++this.count}`;
     if (!F.slot) return;
     I.d.vtable = true;
     F.pure = !!F.node.pure;
@@ -842,9 +889,9 @@ export class Gen extends ExprGen {
     const o = this.objectOf(f);
     if (isCls(o.t)) {
       const m = this.member(f.q ?? o.t.d, f.name, f);
+      if (!f.q && (!m || m.methods) && this.meansPrint(o.t.d, f.name, m?.methods, args)) return this.objCall({ ...o, t: { k: 'obj', name: this.objBase(o.t.d) } }, f, args, e, stmt);
       if (m?.methods) return this.callMethod(m.methods, { c: o.c, t: o.t, pure: isPure(f.obj) && !f.arrow }, args, e, f.name, !!f.q);
       if (m) return this.callThrough(this.expr(f), e, f.name);
-      for (let I = this.info(o.t.d); I; I = I.base && this.info(I.base)) if (I.baseObj) return this.objCall({ ...o, t: { k: 'obj', name: I.baseObj }, user: true }, f, args, e, stmt);
       throw this.err(`'${typeName(plain(o.t))}' has no member named '${f.name}'${this.didYouMean(f.name, this.memberNames(o.t.d))}`, f);
     }
     if (isObj(o.t)) return this.objCall(o, f, args, e, stmt);
@@ -1013,6 +1060,14 @@ export class Gen extends ExprGen {
       case 'void': return 'undefined';
     }
     return 'null';
+  }
+  /** The same for a field. An array of objects is only made here: fieldCtor() runs their constructors. */
+  blank(t, node) {
+    const el = this.leaf(t);
+    if (t.k !== 'arr' || !isCls(el)) return this.zero(t, node);
+    const dims = [];
+    for (let x = t; x.k === 'arr'; x = x.of) dims.push(x.n);
+    return `$.objects([${dims.join(', ')}], () => new ${this.info(el.d, node).js}())`;
   }
   /** The value a new variable of type t gets from "= e" or "{ … }" (init), "( … )" (args) or nothing. */
   initial(t, { init, args }, node) {
@@ -1311,6 +1366,7 @@ export class Gen extends ExprGen {
   }
   line(node) {
     const at = node.at ?? node;
+    if (this.files[at.f]?.[0] === '<') return ''; // inside a library: errors belong to the line that called it
     return `$.ln=${at.f * 100000 + at.line};`;
   }
 
@@ -1335,7 +1391,7 @@ export class Gen extends ExprGen {
         this.declare(d.name, g, d);
         continue;
       }
-      const { sym, value } = this.variable(d, it.spec, `v_${d.name}`);
+      const { sym, value } = this.variable(d, it.spec, this.localName(d.name));
       sym.ctx = this.ctx;
       this.declare(d.name, sym, d);
       if (sym.cv !== undefined && !sym.box) continue;
@@ -1497,7 +1553,7 @@ export class Gen extends ExprGen {
     const t = isAuto(s.t) ? this.fillAuto(s.t, el, s) : this.ty(s.t);
     const text = list?.t.k === 'String';
     const at = text ? `$.charAt($a${n}, $k${n})` : `$a${n}[$k${n}]`;
-    const sym = { js: `v_${s.name}`, node: s, ctx: this.ctx, t: t.k === 'ref' ? t.to : t };
+    const sym = { js: this.localName(s.name), node: s, ctx: this.ctx, t: t.k === 'ref' ? t.to : t };
     let value;
     if (t.k === 'ref' && !isWhole(t.to) && !t.to.c && t.to.k !== 'arr') {
       if (text) throw this.err('the characters of a String can only be read this way', s);
@@ -1572,7 +1628,7 @@ export class Gen extends ExprGen {
             throw this.err(`put { } around this case: '${b.list[0].name}' would also exist in the next one, without its value`, b);
           }
           code = code.replace(/let (v_[^;]*;)/, (all, rest) => {
-            hoisted.push(...b.list.map((x) => `v_${x.name}`).filter((x) => rest.includes(`${x} = `)));
+            hoisted.push(...b.list.map((x) => this.scopes[this.scopes.length - 1].get(x.name)?.js).filter((x) => x && rest.includes(`${x} = `)));
             return rest;
           });
         });
@@ -1622,7 +1678,7 @@ export class Gen extends ExprGen {
       e.params.forEach((p, i) => {
         const t = this.norm(this.ty(p.t));
         if (t.k === 'auto') throw this.err('auto parameters of a lambda are not supported in the simulator — write the type', p);
-        const js = p.name ? `v_${p.name}` : `$p${i}`;
+        const js = p.name ? this.localName(p.name) : `$p${i}`;
         params.push(js);
         types.push(t);
         if (p.name) head += this.declareParam(p.name, js, t, p, ctx);
@@ -1642,7 +1698,7 @@ export class Gen extends ExprGen {
     if (this.isRaw(I.d)) return this.rawClassCode(I);
     const fields = [...I.fields.values()];
     const sup = I.base ? 'super();' : '';
-    const first = fields.map((f) => `this.${f.js}=${f.value ?? (f.ref ? 'null' : isObj(f.t) && this.objNeedsArgs(f.t) ? 'null' : this.zero(f.t, f.node))};`).join('');
+    const first = fields.map((f) => `this.${f.js}=${f.value ?? (f.ref ? 'null' : isObj(f.t) && this.objNeedsArgs(f.t) ? 'null' : this.blank(f.t, f.node))};`).join('');
     const copy = fields.map((f) => this.copyField(f)).join('');
     return `class ${I.js}${I.base ? ` extends ${this.jsClass(I.base)}` : ''}{
 constructor(){${sup}${first}}
@@ -1666,7 +1722,7 @@ ${this.fillCode(fields)}}${this.slotCode(I)}`;
       if (I.dtor?.node.body) out.push(`${I.js}.prototype.$dtor=${I.dtor.js};`);
       else out.push(`${I.js}.prototype.$dtor=function*($this){${this.aside(() => this.dtorRest(I.d))}};`);
     }
-    if (I.baseObj) out.push(`${I.js}.prototype.$obj=${JSON.stringify(I.baseObj)};`);
+    if (I.baseObj) out.push(`$.printer(${I.js});`);
     return out.length ? '\n' + out.join('\n') : '';
   }
   /** Raw classes keep their numbers in real bytes, because the sketch looks at them that way. n: a new object, not a look at existing bytes. */

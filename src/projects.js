@@ -521,6 +521,421 @@ void setup() {}
 void loop() {}
 `);
   },
+
+  'RGB LED': () => {
+    const b = new Builder();
+    const bb = breadboard(b);
+    b.onBoard('rgbLed', 'R', bb, 'f20');
+    b.onBoard('resistor', '1', bb, 'h14', { value: '220' });
+    b.onBoard('resistor', '1', bb, 'g22', { value: '220' });
+    b.onBoard('resistor', '1', bb, 'i23', { value: '220' });
+    b.wire(`${bb}:j21`, `${bb}:bn21`, BLACK);
+    b.wire('uno:GND.1', `${bb}:bn3`, BLACK, vhv(280));
+    b.wire('uno:11', `${bb}:j14`, RED, vhv(272));
+    b.wire('uno:6', `${bb}:j28`, GREEN, vhv(272));
+    b.wire('uno:5', `${bb}:j29`, BLUE, vhv(280));
+    return b.done(`// Mixes red, green and blue light into other colours
+const int RED = 11;             // PWM pins: they have a ~ on the board
+const int GREEN = 6;
+const int BLUE = 5;
+
+void setup() {
+  pinMode(RED, OUTPUT);
+  pinMode(GREEN, OUTPUT);
+  pinMode(BLUE, OUTPUT);
+}
+
+void show(int red, int green, int blue) {
+  analogWrite(RED, red);        // 0 is off, 255 is full light
+  analogWrite(GREEN, green);
+  analogWrite(BLUE, blue);
+  delay(800);
+}
+
+void loop() {
+  show(255, 0, 0);              // red
+  show(0, 255, 0);              // green
+  show(0, 0, 255);              // blue
+  show(255, 255, 0);            // yellow
+  show(0, 255, 255);            // cyan
+  show(255, 0, 255);            // pink
+  show(255, 255, 255);          // white
+}
+`);
+  },
+
+  'Motion Alarm': () => {
+    const b = new Builder();
+    const pir = b.part('pir', 330, 140);
+    const bz = b.part('buzzer', 500, 160);
+    powerFromBelow(b, `${pir}:VCC`);
+    b.wire(`${pir}:OUT`, 'uno:7', GREEN, vhv(262));
+    b.wire(`${pir}:GND`, 'uno:GND.1', BLACK, vhv(276));
+    b.wire(`${bz}:1`, 'uno:GND.3', BLACK, around(590, 258, 522));
+    b.wire(`${bz}:2`, 'uno:3', ORANGE, vhv(276));
+    return b.done(`// Click the motion sensor to walk past it: the alarm goes off
+const int SENSOR = 7;
+const int BUZZER = 3;
+
+void setup() {
+  pinMode(SENSOR, INPUT);
+  pinMode(LED_BUILTIN, OUTPUT);
+}
+
+void loop() {
+  if (digitalRead(SENSOR) == HIGH) {    // stays HIGH for 5 seconds
+    digitalWrite(LED_BUILTIN, HIGH);
+    tone(BUZZER, 880, 150);
+    delay(150);
+    digitalWrite(LED_BUILTIN, LOW);
+    delay(150);
+  }
+}
+`);
+  },
+
+  'Joystick and Servo': () => {
+    const b = new Builder();
+    const joy = b.part('joystick', 330, 120);
+    const s = b.part('servo', 630, 200);
+    b.wire(`${joy}:GND`, 'uno:GND.2', BLACK, sideDown(290, 515));
+    b.wire(`${joy}:VCC`, 'uno:5V', RED, sideDown(282, 521));
+    b.wire(`${joy}:VRx`, 'uno:A0', GREEN, sideDown(274, 527));
+    b.wire(`${joy}:SW`, 'uno:A2', BLUE, sideDown(266, 533));
+    b.wire(`${s}:PWM`, 'uno:9', ORANGE, (A, B) => [[600, A.y], [600, 285], [B.x, 285]]);
+    b.wire(`${s}:V+`, 'uno:5V', RED, (A, B) => [[610, A.y], [610, 540], [B.x, 540]]);
+    b.wire(`${s}:GND`, 'uno:GND.1', BLACK, (A, B) => [[595, A.y], [595, 275], [B.x, 275]]);
+    return b.done(`// The joystick turns the servo. Press the stick and the L LED lights up
+#include <Servo.h>
+
+const int STICK = A0;                         // left and right
+const int BUTTON = A2;
+Servo servo;
+
+void setup() {
+  servo.attach(9);
+  pinMode(BUTTON, INPUT_PULLUP);              // LOW while the stick is pressed
+  pinMode(LED_BUILTIN, OUTPUT);
+}
+
+void loop() {
+  int x = analogRead(STICK);                  // 0 to 1023, about 512 in the middle
+  servo.write(map(x, 0, 1023, 0, 180));
+  digitalWrite(LED_BUILTIN, digitalRead(BUTTON) == LOW);
+  delay(15);
+}
+`);
+  },
+
+  'Relay and 9V LED': () => {
+    const b = new Builder();
+    const bb = breadboard(b);
+    const relay = b.part('relay', 80, 50);
+    const bat = b.part('battery', 110, 196);
+    b.onBoard('led', 'A', bb, 'f14', { color: 'green' });
+    b.onBoard('resistor', '1', bb, 'g7', { value: '1000' });
+    b.wire(`${bb}:j7`, `${bb}:bn7`, BLACK);
+    b.wire(`${bb}:j14`, `${bb}:bp14`, RED);
+    b.wire(`${bat}:+`, `${relay}:COM`, RED, (A, B) => [[98, A.y], [98, 170], [268, 170], [268, B.y]]);
+    b.wire(`${relay}:NO`, `${bb}:bp2`, RED, (A, B) => [[276, A.y], [276, 262], [B.x, 262]]);
+    b.wire(`${bat}:-`, `${bb}:bn3`, BLACK, (A, B) => [[98, A.y], [98, 270], [B.x, 270]]);
+    b.wire(`${relay}:IN`, 'uno:7', GREEN, sideDown(68, 284));
+    b.wire(`${relay}:GND`, 'uno:GND.2', BLACK, sideDown(60, 515));
+    b.wire(`${relay}:VCC`, 'uno:5V', RED, sideDown(52, 523));
+    return b.done(`// A relay is a switch: pin 7 turns a separate 9V circuit on and off
+const int RELAY = 7;
+
+void setup() {
+  pinMode(RELAY, OUTPUT);
+}
+
+void loop() {
+  digitalWrite(RELAY, HIGH);    // COM touches NO: current flows through the LED
+  delay(2000);
+  digitalWrite(RELAY, LOW);     // COM goes back to NC: the LED is off
+  delay(2000);
+}
+`);
+  },
+
+  '7-Segment Counter': () => {
+    const b = new Builder();
+    const d = b.part('sevenSegment', 460, 150);
+    const r = b.part('resistor', 362, 116.3, { value: '330' });
+    b.wire(`${d}:COM.2`, `${r}:2`, BLACK, (A, B) => [[A.x, B.y]]);
+    b.wire(`${r}:1`, 'uno:12', BLACK, (A, B) => [[352, A.y], [352, 290], [B.x, 290]]);
+    b.wire(`${d}:F`, 'uno:11', BLUE, (A, B) => [[A.x, 134], [436, 134], [436, 282], [B.x, 282]]);
+    b.wire(`${d}:G`, 'uno:10', ORANGE, (A, B) => [[A.x, 143], [446, 143], [446, 274], [B.x, 274]]);
+    b.wire(`${d}:E`, 'uno:9', PURPLE, vhv(265));
+    b.wire(`${d}:D`, 'uno:8', GREEN, vhv(265));
+    b.wire(`${d}:C`, 'uno:7', YELLOW, vhv(265));
+    b.wire(`${d}:DP`, 'uno:6', BLUE, vhv(265));
+    b.wire(`${d}:B`, 'uno:5', ORANGE, (A, B) => [[A.x, 143], [517, 143], [517, 274], [B.x, 274]]);
+    b.wire(`${d}:A`, 'uno:4', GREEN, (A, B) => [[A.x, 134], [527, 134], [527, 282], [B.x, 282]]);
+    return b.done(`// Counts from 0 to 9 on a 7-segment display
+#include <SevSeg.h>
+
+SevSeg display;
+
+void setup() {
+  byte digitPins[] = {12};                            // COM
+  byte segmentPins[] = {4, 5, 7, 8, 9, 11, 10, 6};    // A, B, C, D, E, F, G, DP
+  display.begin(COMMON_CATHODE, 1, digitPins, segmentPins, false);   // false: the resistor is on COM
+}
+
+void loop() {
+  int seconds = millis() / 1000;
+  display.setNumber(seconds % 10);
+  display.refreshDisplay();      // lights one segment after the other, so call it all the time
+}
+`);
+  },
+
+  '4-Digit Stopwatch': () => {
+    const b = new Builder();
+    const d = b.part('sevenSegment4', 400, 150);
+    const over = (x, y1, y2) => (A, B) => [[A.x, y1], [x, y1], [x, y2], [B.x, y2]];
+    const digit = (pin, x, y, near) => {
+      const r = b.part('resistor', x, y - 5.7, { value: '330' });
+      b.wire(`${d}:${pin}`, `${r}:${near}`, BLACK, (A, B) => [[A.x, B.y]]);
+      return `${r}:${near === '1' ? 2 : 1}`;
+    };
+    b.wire(digit('DIG1', 396, 138, '2'), 'uno:10', BLACK, (A, B) => [[388, A.y], [388, 256], [B.x, 256]]);
+    b.wire(`${d}:A`, 'uno:11', GREEN, over(379, 126, 265));
+    b.wire(`${d}:F`, 'uno:12', BLUE, over(370, 117, 274));
+    b.wire(digit('DIG2', 396, 104, '2'), 'uno:13', BLACK, (A, B) => [[361, A.y], [361, 283], [B.x, 283]]);
+    b.wire(`${d}:E`, 'uno:9', PURPLE, vhv(256));
+    b.wire(`${d}:D`, 'uno:8', GREEN, vhv(256));
+    b.wire(`${d}:DP`, 'uno:7', BLUE, vhv(256));
+    b.wire(`${d}:C`, 'uno:6', YELLOW, vhv(256));
+    b.wire(`${d}:G`, 'uno:5', ORANGE, vhv(256));
+    b.wire(digit('DIG4', 522, 238, '1'), 'uno:4', BLACK, (A, B) => [[592, A.y], [592, 262], [B.x, 262]]);
+    b.wire(`${d}:B`, 'uno:3', ORANGE, over(602, 138, 272));
+    b.wire(digit('DIG3', 516, 124, '1'), 'uno:2', BLACK, (A, B) => [[612, A.y], [612, 282], [B.x, 282]]);
+    return b.done(`// A stopwatch with tenths of a second on a 4-digit display
+#include <SevSeg.h>
+
+SevSeg display;
+
+void setup() {
+  byte digitPins[] = {10, 13, 2, 4};                  // DIG1, DIG2, DIG3, DIG4
+  byte segmentPins[] = {11, 3, 6, 8, 9, 12, 5, 7};    // A, B, C, D, E, F, G, DP
+  display.begin(COMMON_CATHODE, 4, digitPins, segmentPins, false);   // false: the resistors are on the digits
+  display.setBrightness(90);
+}
+
+void loop() {
+  display.setNumber(millis() / 100, 1);   // 123 is shown as 12.3
+  display.refreshDisplay();               // lights one segment after the other, so call it all the time
+}
+`);
+  },
+
+  'Keypad Lock': () => {
+    const b = new Builder();
+    const k = b.part('keypad', 365, -90);
+    const s = b.part('servo', 640, 200);
+    ['R1', 'R2', 'R3', 'R4', 'C1', 'C2', 'C3', 'C4'].forEach((pin, i) => b.wire(`${k}:${pin}`, `uno:${9 - i}`, [ORANGE, YELLOW, GREEN, BLUE, PURPLE, ORANGE, YELLOW, GREEN][i], mid));
+    b.wire(`${s}:GND`, 'uno:GND.3', BLACK, sideDown(600, 517));
+    b.wire(`${s}:V+`, 'uno:5V', RED, sideDown(610, 525));
+    b.wire(`${s}:PWM`, 'uno:A0', ORANGE, sideDown(620, 533));
+    return b.done(`// Type 1234 and then #: the servo opens the lock
+#include <Keypad.h>
+#include <Servo.h>
+
+char keys[4][4] = {
+  {'1', '2', '3', 'A'},
+  {'4', '5', '6', 'B'},
+  {'7', '8', '9', 'C'},
+  {'*', '0', '#', 'D'}
+};
+byte rowPins[4] = {9, 8, 7, 6};       // R1 to R4
+byte colPins[4] = {5, 4, 3, 2};       // C1 to C4
+Keypad keypad = Keypad(makeKeymap(keys), rowPins, colPins, 4, 4);
+
+String code = "1234";
+String typed = "";
+Servo lock;
+
+void setup() {
+  Serial.begin(9600);
+  lock.attach(A0);
+  lock.write(0);
+  Serial.println("Type the code, then #");
+}
+
+void loop() {
+  char key = keypad.getKey();
+  if (key == NO_KEY) return;
+
+  if (key == '#') {
+    if (typed == code) {
+      Serial.println("Open");
+      lock.write(90);
+      delay(3000);
+      lock.write(0);
+      Serial.println("Closed again");
+    } else {
+      Serial.println("Wrong code");
+    }
+    typed = "";
+  } else if (key == '*') {            // start again
+    typed = "";
+    Serial.println("Cleared");
+  } else {
+    typed += key;
+    Serial.println(typed);
+  }
+}
+`);
+  },
+
+  'OLED Display': () => {
+    const b = new Builder();
+    const oled = b.part('oled', 380, 130);
+    b.wire(`${oled}:GND`, 'uno:GND.2', BLACK, around(290, 118, 515));
+    b.wire(`${oled}:VCC`, 'uno:5V', RED, around(282, 110, 521));
+    b.wire(`${oled}:SCL`, 'uno:A5', YELLOW, around(274, 102, 527));
+    b.wire(`${oled}:SDA`, 'uno:A4', BLUE, around(266, 94, 533));
+    return b.done(`// Text and a bouncing ball on an OLED display: SDA → A4, SCL → A5
+#include <Adafruit_SSD1306.h>
+
+Adafruit_SSD1306 display(128, 64, &Wire, -1);
+int x = 20, y = 40;                    // where the ball is
+int stepX = 2, stepY = 1;
+
+void setup() {
+  display.begin(SSD1306_SWITCHCAPVCC, 0x3C);
+  display.setTextColor(WHITE);
+  display.setTextSize(2);
+}
+
+void loop() {
+  display.clearDisplay();
+  display.setCursor(30, 0);
+  display.print("Hello!");
+  display.drawRect(0, 18, 128, 46, WHITE);
+  display.fillCircle(x, y, 4, WHITE);
+  display.display();                   // now the display shows what was drawn
+
+  x += stepX;
+  y += stepY;
+  if (x < 8 || x > 119) stepX = -stepX;
+  if (y < 26 || y > 56) stepY = -stepY;
+}
+`);
+  },
+
+  'NeoPixel Ring': () => {
+    const b = new Builder();
+    const ring = b.part('pixelRing', 385, 110, { count: 16 });
+    b.wire(`${ring}:GND`, 'uno:GND.1', BLACK, vhv(280));
+    b.wire(`${ring}:VCC`, 'uno:5V', RED, around(280, 265, 522));
+    b.wire(`${ring}:DIN`, 'uno:6', GREEN, vhv(280));
+    return b.done(`// A rainbow runs round a ring of 16 NeoPixels, with only one pin
+#include <Adafruit_NeoPixel.h>
+
+Adafruit_NeoPixel ring(16, 6, NEO_GRB + NEO_KHZ800);   // 16 LEDs on pin 6
+unsigned int hue = 0;                                  // 0 to 65535: once through all colours
+
+void setup() {
+  ring.begin();
+  ring.setBrightness(60);        // full light (255) needs more current than an Uno can give
+}
+
+void loop() {
+  ring.rainbow(hue);
+  ring.show();                   // now the colours go to the LEDs
+  hue += 512;
+  delay(20);
+}
+`);
+  },
+
+  'IR Remote': () => {
+    const b = new Builder();
+    b.part('irRemote', 640, 130);
+    const v = b.part('irReceiver', 420, 165);
+    b.wire(`${v}:GND`, 'uno:GND.1', BLACK, vhv(284));
+    b.wire(`${v}:VCC`, 'uno:5V', RED, around(280, 270, 522));
+    b.wire(`${v}:DAT`, 'uno:2', GREEN, vhv(276));
+    return b.done(`// Press a key of the remote to see its code. The red key switches the L LED
+#include <IRremote.hpp>
+
+const int POWER = 0x45;                // the code of the red key
+bool on = false;
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(LED_BUILTIN, OUTPUT);
+  IrReceiver.begin(2);
+}
+
+void loop() {
+  if (IrReceiver.decode()) {
+    int key = IrReceiver.decodedIRData.command;
+    bool held = IrReceiver.decodedIRData.flags & IRDATA_FLAGS_IS_REPEAT;
+    if (!held) {
+      Serial.print("0x");
+      Serial.println(key, HEX);
+      if (key == POWER) {
+        on = !on;
+        digitalWrite(LED_BUILTIN, on);
+      }
+    }
+    IrReceiver.resume();               // ready for the next signal
+  }
+}
+`);
+  },
+
+  'ESP32: Weather Station': () => {
+    const b = new Builder('esp32');
+    const bb = breadboard(b);
+    b.onBoard('oled', 'GND', bb, 'j24');
+    b.onBoard('dht11', 'DATA', bb, 'a7');
+    b.wire(`${bb}:c8`, `${bb}:bp8`, RED);
+    b.wire(`${bb}:c9`, `${bb}:bn9`, BLACK);
+    b.wire(`${bb}:i24`, `${bb}:bn13`, BLACK, (A, B) => [[B.x, A.y]]);
+    b.wire(`${bb}:h25`, `${bb}:bp11`, RED, (A, B) => [[B.x, A.y]]);
+    b.wire('esp32:D22', `${bb}:g26`, YELLOW, (A, B) => [[422.4, A.y], [422.4, B.y]]);
+    b.wire('esp32:D21', `${bb}:f27`, BLUE, (A, B) => [[432, A.y], [432, B.y]]);
+    b.wire('esp32:GND.1', `${bb}:bn16`, BLACK, (A, B) => [[B.x, A.y]]);
+    b.wire('esp32:3V3', `${bb}:bp17`, RED, (A, B) => [[B.x, A.y]]);
+    b.wire('esp32:D27', `${bb}:b7`, GREEN, (A, B) => [[272, A.y], [272, B.y]]);
+    return b.done(`// ESP32: a DHT11 and an OLED display. Select the DHT11 to change the weather
+#include <DHT.h>
+#include <Adafruit_SSD1306.h>
+
+DHT dht(27, DHT11);
+Adafruit_SSD1306 display(128, 64, &Wire, -1);   // SDA → D21, SCL → D22
+
+void setup() {
+  dht.begin();
+  display.begin(SSD1306_SWITCHCAPVCC, 0x3C);
+  display.setTextColor(WHITE);
+}
+
+void loop() {
+  float temperature = dht.readTemperature();
+  float humidity = dht.readHumidity();
+
+  display.clearDisplay();
+  display.setTextSize(1);
+  display.setCursor(0, 0);
+  display.print("My weather station");
+  display.setTextSize(2);
+  display.setCursor(0, 20);
+  display.print(temperature, 1);
+  display.print(" C");
+  display.setCursor(0, 46);
+  display.print(humidity, 0);
+  display.print(" %");
+  display.display();
+  delay(2000);
+}
+`);
+  },
 };
 
 export const DEFAULT_PROJECT = 'Blink LED (breadboard)';

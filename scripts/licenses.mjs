@@ -1,6 +1,7 @@
 // /licenses.txt in the built site: the licence text of every package that is in it, because the
 // licences (MIT, BSD, Apache, MPL, OFL) ask for that. The list comes from the build itself, so a
-// new package is added by itself.
+// new package is added by itself. So is a new Arduino library in src/arduino/cpp/libs: its notice is
+// the comment at the top of the file.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -8,6 +9,15 @@ import { join } from 'node:path';
 const FILES_FROM = ['@mediapipe/tasks-vision', '@fontsource-variable/plus-jakarta-sans', '@fontsource-variable/noto-sans-malayalam'];
 // Read first, because our part drawings and the site's look are theirs.
 const FIRST = ['@wokwi/elements'];
+const LIBRARIES = 'src/arduino/cpp/libs';
+
+function notice(file) {
+  const lines = readFileSync(join(LIBRARIES, file), 'utf8').split(/\r?\n/);
+  const text = lines.slice(0, lines.findIndex((l) => !l.startsWith('//'))).map((l) => l.slice(3)).join('\n');
+  if (!/copyright/i.test(text)) throw new Error(`${LIBRARIES}/${file} has no licence notice at the top`);
+  const [head, ...rest] = text.split('\n\n');
+  return { head, text: rest.join('\n\n') };
+}
 
 const packageOf = (id) => /^.*[\\/]node_modules[\\/]((?:@[^\\/]+[\\/])?[^\\/]+)/.exec(id)?.[0];
 
@@ -38,7 +48,7 @@ export const licenses = () => ({
       'MakerShop uses these open-source packages. Thank you to the people who made them.',
       'The drawings of many parts in the simulator are from wokwi-elements by Uri Shaked.',
       '',
-      ...list.flatMap((e) => [line, e.head, line, '', e.text, '', '']),
+      ...[...list, ...readdirSync(LIBRARIES).map(notice)].flatMap((e) => [line, e.head, line, '', e.text, '', '']),
     ].join('\n');
     this.emitFile({ type: 'asset', fileName: 'licenses.txt', source });
   },

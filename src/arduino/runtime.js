@@ -9,6 +9,7 @@
 // cpp/text.js. Text is kept as bytes: one JavaScript character for each byte of its UTF-8 form.
 
 import { BOARDS } from '../boards.js';
+import { IrInput } from './ir.js';
 import { MEMORY, Ptr, explain } from './cpp/memory.js';
 import { TEXT } from './cpp/text.js';
 import { RTOS, GONE } from './rtos.js';
@@ -273,12 +274,32 @@ class WireBus extends Stream {
     super(mcu);
     this.tx = [];
     this.addr = 0;
+    this.most = mcu.wide ? 128 : 32; // bytes that fit into one message
+    this.pins = null; // ESP32: other pins than the usual SDA and SCL
+    this.setClock(100000);
   }
-  begin() {
+  /** begin(), begin(own address), and on an ESP32 begin(sda, scl, clock) */
+  begin(sda, scl, hertz) {
+    if (this.mcu.wide && scl !== undefined) this.setPins(sda, scl);
+    if (hertz) this.setClock(hertz);
     return true;
   }
   end() {}
-  setClock() {}
+  setPins(sda, scl) {
+    this.pins = sda < 0 || scl < 0 ? null : [sda, scl];
+    return true;
+  }
+  setClock(hertz) {
+    this.hertz = Math.min(1e6, Math.max(1e4, hertz));
+    this.byteTime = Math.round((9 * 16e6) / this.hertz); // 8 bits and the answer
+  }
+  getClock() {
+    return this.hertz;
+  }
+  setBufferSize(n) {
+    return (this.most = Math.max(32, n));
+  }
+  setTimeOut() {}
   onReceive() {}
   onRequest() {}
   beginTransmission(addr) {
@@ -286,22 +307,23 @@ class WireBus extends Stream {
     this.tx = [];
   }
   write(b) {
+    if (this.tx.length >= this.most) return 0;
     this.tx.push(b & 255);
     return 1;
   }
   *out(s) {
-    for (let i = 0; i < s.length; i++) this.tx.push(s.charCodeAt(i));
-    return s.length;
+    let n = 0;
+    while (n < s.length && this.write(s.charCodeAt(n))) n++;
+    return n;
   }
   endTransmission() {
-    // ~90 µs per byte at 100 kHz (address byte + data)
-    this.mcu.now += (this.tx.length + 1) * 90 * US;
+    this.mcu.now += (this.tx.length + 1) * this.byteTime; // the address is a byte too
     const ok = this.mcu.i2c?.transmit(this.addr, this.tx) ?? false;
     this.tx = [];
     return ok ? 0 : 2;
   }
   requestFrom(addr, n) {
-    this.mcu.now += (n + 1) * 90 * US;
+    this.mcu.now += (n + 1) * this.byteTime;
     this.rx = this.mcu.i2c?.read(addr & 127, n) ?? [];
     return this.rx.length;
   }
@@ -336,7 +358,6 @@ export class VirtualUno {
     this.queue = new EventQueue();
     this.Serial = new SerialPort(this, true);
     this.serialWithoutBegin = false;
-    this.longest = this.wide ? 110_000 : Math.max(0, 1900 - (program.memory?.used ?? 0)); // characters of a String
     this.fullAt = null; // the line where a String could not grow any more
     this.i2c = null; // { transmit(addr, bytes), read(addr, n) } — set by the engine
     this.env = null; // engine (sensor lookups)
@@ -362,6 +383,8 @@ export class VirtualUno {
     this.ledcChannels = {}; // ESP32 ledc: channel -> { freq, max, pins }
     this.ledcPins = {}; // ESP32 ledcAttach: pin -> { freq, max, duty }
     this.ln = 0; // the line that runs now (tab number × 100000 + line)
+    this.heap = 0; // bytes that malloc() has handed out
+    this.longest = this.wide ? 110_000 : Math.max(0, 1900 - (this.program.memory?.used ?? 0)); // characters of a String
     this.state = RUN;
     this.waitUntil = Infinity;
     this.waitPin = -1;
@@ -387,6 +410,7 @@ export class VirtualUno {
     this.sliceEnd = Infinity;
     this.waitOn = null;
     this.eeprom = null;
+    this.irInput = null;
     this.lastRandom = 1;
     this.lastRand = 1;
     this.seeded = false;
@@ -420,6 +444,27 @@ export class VirtualUno {
   }
   get ESP() {
     return (this.esp ??= new this.libs.EspClass(this));
+  }
+
+  // ---------- for the IRremote library (see ir.js)
+
+  get ir() {
+    return (this.irInput ??= new IrInput(this));
+  }
+  irOn(p, pin, gap, size, more, own) {
+    this.ir.start(p, pin, gap, size, more, own);
+  }
+  irOff(p) {
+    this.ir.stop(p);
+  }
+  irSeen(p) {
+    this.ir.seen(p);
+  }
+  irRaw(p) {
+    return this.ir.raw(p);
+  }
+  irLed(pin) {
+    this.ir.setLed(pin);
   }
   get nvs() {
     return FLASH.nvs;
@@ -625,6 +670,7 @@ export class VirtualUno {
     value = value ? 1 : 0;
     if (this.input[pin] === value) return;
     this.input[pin] = value;
+    this.irInput?.edge(pin, value);
     if (this.state === WAIT_PIN) this.wake(WAIT_PIN, pin);
     const n = this.board.interrupt(pin);
     const isr = n >= 0 && this.isr[n];
@@ -734,6 +780,7 @@ export class VirtualUno {
     if (this.wide && !this.gpio[pin]) return; // an ESP32 pin needs pinMode() first, also after analogWrite()
     this.stopPwm(pin);
     this.setPort(pin, v ? 1 : 0);
+    this.irInput?.written(pin, v);
   }
   setPort(pin, level) {
     if (this.port[pin] === level) return;
@@ -783,6 +830,7 @@ export class VirtualUno {
     // Most timers only take the lowest 8 bits of a number that is too big (256 is 0 again).
     // Pins 9 and 10 have a 16-bit timer: there, anything above 255 is fully on.
     if (freq && (val < 0 || val > 255)) val = pin === 9 || pin === 10 ? 255 : val & 255;
+    if ((pin === 3 || pin === 11) && val > 0 && val < 255) this.irInput?.takeTimer(`analogWrite() on pin ${pin}`);
     this.pwmOut(pin, val, 255, freq);
   }
   analogWriteResolution(pin, bits) {
@@ -795,6 +843,13 @@ export class VirtualUno {
   }
   /** `val` out of `max` as a square wave at `freq` Hz (0 = this pin can't, so just HIGH or LOW). */
   pwmOut(pin, val, max, freq) {
+    const period = freq ? CLOCK_HZ / Math.min(freq, 5000) : 0; // faster looks the same and only slows the page
+    const high = Math.round((period * val) / max);
+    const wave = this.pwm[pin];
+    if (wave?.period === period && val > 0 && val < max) {
+      wave.high = high; // from the next wave on, like the chip does it: a loop that writes all the time doesn't restart it
+      return;
+    }
     this.stopPwm(pin);
     const prev = this.pinState(pin);
     this.ddr[pin] = 1;
@@ -803,13 +858,11 @@ export class VirtualUno {
       if (this.pinState(pin) !== prev) this.notify();
       return;
     }
-    const period = CLOCK_HZ / Math.min(freq, 5000); // faster looks the same and only slows the page
-    const high = Math.round((period * val) / max);
-    const h = { dead: false, evs: [] };
+    const h = { dead: false, evs: [], period, high };
     const cycle = () => {
       if (h.dead) return;
       this.setOutput(pin, 1);
-      h.evs = [this.schedule(high, () => this.setOutput(pin, 0)), this.schedule(period, cycle)];
+      h.evs = [this.schedule(h.high, () => this.setOutput(pin, 0)), this.schedule(period, cycle)];
     };
     this.pwm[pin] = h;
     cycle();
@@ -932,6 +985,13 @@ export class VirtualUno {
   *delay(ms) {
     yield* this.waitCycles(ms * MS);
   }
+  /** Colours for NeoPixels go out on a pin, 1.25 µs for each bit. The sketch waits that long. */
+  *showPixels(pin, p, n) {
+    if (!(pin >= 0 && pin < this.board.pinCount)) return;
+    this.env?.pixels?.send(pin, this.ddr[pin] ? this.as(p, Uint8Array).a.slice(p.i, p.i + n) : null);
+    if (!this.wide) this.irInput?.darkFor(n * 10 * US);
+    yield* this.waitCycles(n * 10 * US);
+  }
   *delayMicroseconds(us) {
     const c = us * US;
     if (c <= 160) this.now += c;
@@ -950,20 +1010,24 @@ export class VirtualUno {
   tone(pin, freq, duration) {
     if (!this.validPin(pin)) return;
     if (this.toneState && this.toneState.pin !== pin) return; // one tone at a time, like the Uno
-    this.stopTone();
-    this.stopPwm(pin);
-    if (freq < 31) freq = 31;
-    const half = CLOCK_HZ / freq / 2;
-    const st = { pin, dead: false, level: 0, ev: null, stop: null };
-    this.toneState = st;
-    const toggle = () => {
-      if (st.dead) return;
-      st.level ^= 1;
-      this.setOutput(pin, st.level);
-      st.ev = this.schedule(half, toggle);
-    };
-    toggle();
-    if (duration > 0) st.stop = this.schedule(duration * MS, () => this.noTone(pin));
+    if (!this.wide) this.irInput?.takeTimer('tone()');
+    const half = CLOCK_HZ / Math.max(31, freq) / 2;
+    let st = this.toneState;
+    if (st) {
+      st.half = half; // the wave goes on, so a loop that calls tone() all the time doesn't restart it
+      if (st.stop) st.stop.dead = true;
+    } else {
+      this.stopPwm(pin);
+      this.toneState = st = { pin, dead: false, level: 0, ev: null, stop: null, half };
+      const toggle = () => {
+        if (st.dead) return;
+        st.level ^= 1;
+        this.setOutput(pin, st.level);
+        st.ev = this.schedule(st.half, toggle);
+      };
+      toggle();
+    }
+    st.stop = duration > 0 ? this.schedule(duration * MS, () => this.noTone(pin)) : null;
   }
   stopTone() {
     const st = this.toneState;

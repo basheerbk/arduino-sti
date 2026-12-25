@@ -399,7 +399,7 @@ export class Parser {
         if (this.is('{')) throw errAt(`write the body of a friend function outside the ${d.kind}`, tok);
         continue;
       }
-      if (tok.v === 'using') this.usingDecl();
+      if (tok.v === 'using') (d.usings ??= new Set()).add(this.usingDecl());
       else if (tok.v === 'typedef') this.typedefDecl();
       else if (tok.v === 'static_assert') this.staticAssert();
       else if (tok.v === 'template') {
@@ -806,16 +806,21 @@ export class Parser {
     } while (this.accept(','));
     this.expect(';');
   }
+  /** using namespace std; using Number = float; using Base::name; (gives back the last name) */
   usingDecl() {
     this.next();
+    let last = null;
     if (this.accept('namespace')) {
       this.next();
     } else if (this.peek().t === 'id' && this.is('=', 1)) {
       const name = this.ident();
       this.next();
       this.scopes[this.scopes.length - 1].set(name, this.typeId({ fn: true }));
-    } else while (!this.is(';')) if (this.next().t === 'eof') break;
+    } else {
+      while (!this.is(';') && this.peek().t !== 'eof') last = this.next().v;
+    }
     this.expect(';');
+    return last;
   }
   staticAssert() {
     this.next();
@@ -1338,7 +1343,8 @@ export class Parser {
         if (tok.v === '[') return this.lambda();
         if (tok.v === '::') {
           this.next();
-          return this.primaryName();
+          const e = this.primaryName();
+          return e.k === 'id' && !e.q ? { ...e, up: true } : e; // the global one, not the one of the class
         }
         if (tok.v === '{') throw this.err(`unexpected '{' — brace lists can only initialize a variable`);
     }

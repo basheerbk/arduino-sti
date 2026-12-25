@@ -101,6 +101,19 @@ const highlight = HighlightStyle.define([
 
 // ---------------------------------------------------------------- completions
 
+/**
+ * A suggestion with fields to fill in, ${pin} or ${9600}. The editor would take ${9600} for the number of
+ * a field, so each field gets a number of its own; the same name twice is one field.
+ */
+function snippet(template, options) {
+  const names = [];
+  const numbered = template.replace(/\$\{([^{}]*)\}/g, (_, text) => {
+    const again = /^[a-z]/i.test(text) ? names.indexOf(text) : -1;
+    return `\${${again < 0 ? names.push(text) : again + 1}:${text}}`;
+  });
+  return snippetCompletion(numbered, options);
+}
+
 /** [name, text to insert, explanation] */
 const FUNCS = [
   ['pinMode', 'pinMode(${pin}, ${OUTPUT})', 'Set a pin as INPUT, OUTPUT or INPUT_PULLUP'],
@@ -171,6 +184,24 @@ const ESP32_FUNCS = [
   ['esp_deep_sleep_start', 'esp_deep_sleep_start()', 'Sleep now; the sketch starts again when it wakes up'],
 ];
 
+/** Drawing, on a display and in a picture in memory. */
+const DRAW_DOC = {
+  print: ['print(${value})', 'Write text or a number'], println: ['println(${value})', 'Write text or a number, then go to the next line'], write: 'write(${byte})',
+  setCursor: ['setCursor(${x}, ${y})', 'Where the next text starts, in dots from the top left'], setTextSize: ['setTextSize(${1})', '1 is 6 × 8 dots for each letter, 2 is twice as big'],
+  setTextColor: ['setTextColor(${WHITE})', 'Colour of the text. A second colour is for its background'], setTextWrap: 'setTextWrap(${false})', setFont: 'setFont(&${font})', cp437: 'cp437(${true})',
+  drawPixel: ['drawPixel(${x}, ${y}, ${WHITE})', 'One dot'], drawLine: 'drawLine(${x0}, ${y0}, ${x1}, ${y1}, ${WHITE})', drawFastHLine: 'drawFastHLine(${x}, ${y}, ${width}, ${WHITE})',
+  drawFastVLine: 'drawFastVLine(${x}, ${y}, ${height}, ${WHITE})', drawRect: 'drawRect(${x}, ${y}, ${width}, ${height}, ${WHITE})', fillRect: 'fillRect(${x}, ${y}, ${width}, ${height}, ${WHITE})',
+  drawRoundRect: 'drawRoundRect(${x}, ${y}, ${width}, ${height}, ${radius}, ${WHITE})', fillRoundRect: 'fillRoundRect(${x}, ${y}, ${width}, ${height}, ${radius}, ${WHITE})',
+  drawCircle: ['drawCircle(${x}, ${y}, ${radius}, ${WHITE})', 'x and y are the middle'], fillCircle: 'fillCircle(${x}, ${y}, ${radius}, ${WHITE})',
+  drawEllipse: 'drawEllipse(${x}, ${y}, ${rx}, ${ry}, ${WHITE})', fillEllipse: 'fillEllipse(${x}, ${y}, ${rx}, ${ry}, ${WHITE})',
+  drawTriangle: 'drawTriangle(${x0}, ${y0}, ${x1}, ${y1}, ${x2}, ${y2}, ${WHITE})', fillTriangle: 'fillTriangle(${x0}, ${y0}, ${x1}, ${y1}, ${x2}, ${y2}, ${WHITE})',
+  drawBitmap: ['drawBitmap(${x}, ${y}, ${bitmap}, ${width}, ${height}, ${WHITE})', 'A picture from an array of bytes'], drawXBitmap: 'drawXBitmap(${x}, ${y}, ${bitmap}, ${width}, ${height}, ${WHITE})',
+  drawChar: "drawChar(${x}, ${y}, '${A}', ${WHITE}, ${BLACK}, ${2})", fillScreen: 'fillScreen(${BLACK})', setRotation: ['setRotation(${2})', '0 to 3 quarter turns'],
+  getTextBounds: ['getTextBounds("${text}", ${0}, ${0}, &${x}, &${y}, &${width}, &${height})', 'How big a text will be'],
+  drawRotatedRect: 'drawRotatedRect(${x}, ${y}, ${width}, ${height}, ${angle}, ${WHITE})', fillRotatedRect: 'fillRotatedRect(${x}, ${y}, ${width}, ${height}, ${angle}, ${WHITE})',
+  getPixel: 'getPixel(${x}, ${y})',
+};
+
 /** How the functions of an object are written: 'text to insert', or [text, explanation]. */
 const LIB_DOC = {
   HardwareSerial: {
@@ -203,6 +234,51 @@ const LIB_DOC = {
   DHT: { begin: 'begin()', readTemperature: 'readTemperature()', readHumidity: 'readHumidity()', computeHeatIndex: 'computeHeatIndex(${t}, ${h}, false)', read: 'read()' },
   Stepper: { setSpeed: 'setSpeed(${rpm})', step: 'step(${steps})' },
   NewPing: { ping_cm: 'ping_cm()', ping_in: 'ping_in()', ping: 'ping()', ping_median: 'ping_median(${5})', convert_cm: 'convert_cm(${us})' },
+  Keypad: {
+    getKey: ['getKey()', 'The key that was just pressed, or NO_KEY'], waitForKey: ['waitForKey()', 'Wait until a key is pressed'],
+    getKeys: ['getKeys()', 'Look at all keys; the list is in key[0] to key[9]'], getState: ['getState()', 'PRESSED, HOLD, RELEASED or IDLE'],
+    isPressed: ["isPressed('${1}')", 'True when this key was just pressed'], keyStateChanged: 'keyStateChanged()',
+    addEventListener: ['addEventListener(${function})', 'Call a function when a key changes'], setHoldTime: ['setHoldTime(${500})', 'Milliseconds until a key counts as held'],
+    setDebounceTime: ['setDebounceTime(${10})', 'Milliseconds between two looks at the keys'], key: 'key[${0}]',
+  },
+  SevSeg: {
+    begin: ['begin(COMMON_CATHODE, ${4}, ${digitPins}, ${segmentPins}, ${true})', 'Display type, number of digits, their pins, and true when the resistors are on the segments'],
+    refreshDisplay: ['refreshDisplay()', 'Call it all the time in loop()'], setNumber: ['setNumber(${number}, ${-1})', 'Show a number. The second value: digits after the point'],
+    setNumberF: ['setNumberF(${number}, ${1})', 'Show a decimal number with this many digits after the point'], setChars: ['setChars("${text}")', 'Show letters'],
+    setBrightness: ['setBrightness(${90})', '0 to 100'], blank: ['blank()', 'All segments off'], setSegments: 'setSegments(${bytes})',
+  },
+  Adafruit_SSD1306: {
+    begin: ['begin(SSD1306_SWITCHCAPVCC, ${0x3C})', 'Start the display. False when there is no memory for it'],
+    display: ['display()', 'Show what was drawn. Without it, nothing changes on the screen'], clearDisplay: ['clearDisplay()', 'Wipe the drawing'],
+    invertDisplay: ['invertDisplay(${true})', 'Swap light and dark'], dim: ['dim(${true})', 'Less light'], startscrollright: ['startscrollright(${0x00}, ${0x07})', 'The screen runs to the right'],
+    startscrollleft: 'startscrollleft(${0x00}, ${0x07})', stopscroll: 'stopscroll()', ...DRAW_DOC,
+  },
+  GFXcanvas1: DRAW_DOC,
+  Adafruit_NeoPixel: {
+    begin: ['begin()', 'Get the pin ready, in setup()'], show: ['show()', 'Send the colours to the LEDs. Without it, nothing changes'],
+    setPixelColor: ['setPixelColor(${0}, strip.Color(${255}, ${0}, ${0}))', 'Give one LED a colour. The first LED is number 0'],
+    fill: ['fill(strip.Color(${255}, ${0}, ${0}))', 'Give all LEDs a colour. You can add the first LED and how many'], clear: ['clear()', 'All LEDs dark'],
+    setBrightness: ['setBrightness(${50})', '0 to 255, for all LEDs'], Color: ['Color(${red}, ${green}, ${blue})', 'A colour from red, green and blue, each 0 to 255'],
+    ColorHSV: ['ColorHSV(${hue})', 'A colour of the rainbow, 0 to 65535. You can add saturation and brightness'], gamma32: ['gamma32(${color})', 'Makes colours look more natural'],
+    rainbow: ['rainbow(${firstHue})', 'All colours of the rainbow over the strip'], numPixels: ['numPixels()', 'How many LEDs there are'], getPixelColor: 'getPixelColor(${0})',
+    updateLength: 'updateLength(${8})', setPin: 'setPin(${6})',
+  },
+  IRrecv: {
+    begin: ['begin(${2}, ${ENABLE_LED_FEEDBACK})', 'Start to receive on this pin. The LED on the board blinks with the signal'],
+    decode: ['decode()', 'True when a signal has arrived. It is in decodedIRData'], decodedIRData: ['decodedIRData', 'What has arrived: .command is the key'],
+    resume: ['resume()', 'Get ready for the next signal'], printIRResultShort: ['printIRResultShort(&Serial)', 'Print what has arrived'],
+    printIRSendUsage: 'printIRSendUsage(&Serial)', printIRResultRawFormatted: ['printIRResultRawFormatted(&Serial)', 'Print the times of the signal'], printIRResultMinimal: 'printIRResultMinimal(&Serial)',
+    isIdle: ['isIdle()', 'True while no signal is arriving'], start: ['start()', 'Receive again after stop() or tone()'], stop: ['stop()', 'Stop receiving'],
+    registerReceiveCompleteCallback: ['registerReceiveCompleteCallback(${function})', 'Call a function when a signal has arrived'], enableIRIn: ['enableIRIn()', 'Start to receive (old style)'],
+    blink13: 'blink13(${true})',
+  },
+  IRData: {
+    command: ['command', 'The code of the key, for example 0x1C'], address: ['address', 'The number of the remote'], protocol: ['protocol', 'The language of the remote, for example NEC'],
+    flags: ['flags', 'flags & IRDATA_FLAGS_IS_REPEAT is true while a key is held'], decodedRawData: ['decodedRawData', 'The whole signal as one number'], numberOfBits: 'numberOfBits', extra: 'extra',
+  },
+  decode_results: {
+    value: ['value', 'The whole signal as one number'], decode_type: 'decode_type', address: 'address', bits: 'bits', isRepeat: 'isRepeat', overflow: 'overflow', rawbuf: 'rawbuf[${1}]', rawlen: 'rawlen',
+  },
   TwoWire: { begin: 'begin()', beginTransmission: 'beginTransmission(${address})', write: 'write(${byte})', endTransmission: 'endTransmission()', requestFrom: 'requestFrom(${address}, ${count})', available: 'available()', read: 'read()' },
   EEPROMClass: {
     read: ['read(${address})', 'Read one byte (0…255)'], write: ['write(${address}, ${value})', 'Write one byte'], update: ['update(${address}, ${value})', 'Write one byte if it changed'],
@@ -217,7 +293,9 @@ const LIB_DOC = {
   Ticker: { attach: ['attach(${seconds}, ${function})', 'Call a function every so many seconds'], attach_ms: 'attach_ms(${ms}, ${function})', once: ['once(${seconds}, ${function})', 'Call a function one time, later'], detach: 'detach()' },
   EspClass: { restart: ['restart()', 'Start the sketch again'], getFreeHeap: ['getFreeHeap()', 'Free memory in bytes'], deepSleep: 'deepSleep(${us})' },
 };
-const OBJECT_DOC = { Serial: 'serial monitor', Wire: 'I2C', EEPROM: 'saved bytes', ESP: 'the chip', Serial1: 'second serial port', Serial2: 'third serial port' };
+/** Fields that are objects of a library themselves. */
+const FIELD_CLASS = { decodedIRData: 'IRData' };
+const OBJECT_DOC = { IrReceiver: 'IR receiver', Serial: 'serial monitor', Wire: 'I2C', EEPROM: 'saved bytes', ESP: 'the chip', Serial1: 'second serial port', Serial2: 'third serial port' };
 
 const TYPES = ['void', 'int', 'long', 'unsigned', 'float', 'double', 'bool', 'boolean', 'byte', 'char', 'word', 'String', 'const', 'static', 'volatile', 'auto', 'uint8_t', 'uint16_t', 'uint32_t', 'uint64_t', 'int8_t', 'int16_t', 'int32_t', 'int64_t'];
 const KEYWORDS = ['if', 'else', 'for', 'while', 'do', 'switch', 'case', 'default', 'break', 'continue', 'return', 'true', 'false', 'sizeof', 'enum', 'struct', 'class', 'public', 'private', 'typedef', 'nullptr', 'this', 'new', 'delete'];
@@ -225,11 +303,11 @@ const KEYWORDS = ['if', 'else', 'for', 'while', 'do', 'switch', 'case', 'default
 const CONSTS = ['HIGH', 'LOW', 'INPUT', 'OUTPUT', 'INPUT_PULLUP', 'LED_BUILTIN', 'A0', 'A1', 'A2', 'A3', 'A4', 'A5', 'RISING', 'FALLING', 'CHANGE', 'DEC', 'HEX', 'BIN', 'PI', 'DHT11', 'DHT22'];
 
 const SNIPPETS = [
-  snippetCompletion('for (int ${i} = 0; ${i} < ${10}; ${i}++) {\n\t${}\n}', { label: 'for', detail: 'loop', type: 'keyword', boost: 2 }),
-  snippetCompletion('if (${condition}) {\n\t${}\n}', { label: 'if', detail: 'block', type: 'keyword', boost: 2 }),
-  snippetCompletion('while (${condition}) {\n\t${}\n}', { label: 'while', detail: 'loop', type: 'keyword', boost: 1 }),
-  snippetCompletion('struct ${Name} {\n\t${int value;}\n};', { label: 'struct', detail: 'your own type', type: 'keyword', boost: 1 }),
-  snippetCompletion('void setup() {\n\t${}\n}\n\nvoid loop() {\n\t\n}', { label: 'setup/loop', detail: 'sketch skeleton', type: 'keyword' }),
+  snippet('for (int ${i} = 0; ${i} < ${10}; ${i}++) {\n\t${}\n}', { label: 'for', detail: 'loop', type: 'keyword', boost: 2 }),
+  snippet('if (${condition}) {\n\t${}\n}', { label: 'if', detail: 'block', type: 'keyword', boost: 2 }),
+  snippet('while (${condition}) {\n\t${}\n}', { label: 'while', detail: 'loop', type: 'keyword', boost: 1 }),
+  snippet('struct ${Name} {\n\t${int value;}\n};', { label: 'struct', detail: 'your own type', type: 'keyword', boost: 1 }),
+  snippet('void setup() {\n\t${}\n}\n\nvoid loop() {\n\t\n}', { label: 'setup/loop', detail: 'sketch skeleton', type: 'keyword' }),
 ];
 
 /** The sketch without comments and texts, so that words in them are not taken for names. */
@@ -284,14 +362,14 @@ function arduinoCompletions(ctx, tabs) {
   if (member) {
     const [, name, , partial] = member;
     const own = ownTypes(text);
-    const cls = known.objects[name] ?? objectsIn(text, [...known.classes, 'String', ...own.keys()]).get(name);
+    const cls = known.objects[name] ?? objectsIn(text, [...known.classes, 'String', ...own.keys()]).get(name) ?? FIELD_CLASS[name];
     if (!cls) return null;
     const docs = LIB_DOC[cls] ?? {};
     const options = own.has(cls)
       ? own.get(cls).map((k) => ({ label: k.replace('()', ''), type: k.endsWith('()') ? 'method' : 'property', apply: k, detail: cls }))
       : known.methods(cls).map((k) => {
-          const [snip, info] = [].concat(docs[k] ?? `${k}()`);
-          return snippetCompletion(snip, { label: k, type: 'method', info, detail: name in known.objects || cls === 'String' ? undefined : cls });
+          const [snip, info] = [].concat(docs[k] ?? `${k}()`).map((s) => s.replaceAll('strip.', `${name}.`));
+          return snippet(snip, { label: k, type: snip.includes('(') ? 'method' : 'property', info, detail: name in known.objects || cls === 'String' ? undefined : cls });
         });
     return { from: ctx.pos - partial.length, options, validFor: /^\w*$/ };
   }
@@ -302,13 +380,15 @@ function arduinoCompletions(ctx, tabs) {
   const funcs = known.esp32 ? [...FUNCS.filter(([n]) => !ESP32_FUNCS.some(([m]) => m === n)), ...ESP32_FUNCS] : FUNCS;
   const taken = new Set(funcs.map(([n]) => n));
   const main = new Set(CONSTS);
+  const brought = [...text.matchAll(/#include\s*<([\w./]+)>/g)].flatMap((m) => known.broughtBy(m[1])).filter((n) => !known.classes.includes(n) && !(n in known.objects));
   const options = [
-    ...funcs.map(([label, snip, info]) => snippetCompletion(snip, { label, type: 'function', info, boost: 1 })),
+    ...funcs.map(([label, snip, info]) => snippet(snip, { label, type: 'function', info, boost: 1 })),
     ...SNIPPETS,
     ...TYPES.map((label) => ({ label, type: 'type' })),
     ...KEYWORDS.map((label) => ({ label, type: 'keyword' })),
     ...known.constants.map((label) => ({ label, type: 'constant', boost: main.has(label) ? 0 : -2 })),
     ...known.functions.filter((n) => !taken.has(n)).map((label) => ({ label, type: 'function', boost: -2 })),
+    ...[...new Set(brought)].map((label) => ({ label, type: 'constant' })),
     ...Object.keys(known.objects).map((label) => ({ label, type: 'variable', detail: OBJECT_DOC[label] })),
     ...known.classes.map((label) => ({ label, type: 'class', detail: 'library' })),
     ...[...ownTypes(text).keys()].map((label) => ({ label, type: 'class' })),
@@ -388,6 +468,7 @@ export function createCodeEditor(parent, { doc = '', onChange, onCheck, onRun, o
     highlightSpecialChars(),
     history(),
     drawSelection(),
+    EditorState.allowMultipleSelections.of(true), // the name in a "for" suggestion is written in three places at once
     dropCursor(),
     indentUnit.of('  '),
     EditorState.tabSize.of(2),

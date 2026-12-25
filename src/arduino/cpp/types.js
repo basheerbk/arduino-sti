@@ -83,7 +83,7 @@ export function wrapInt(c, k) {
     case 'i16': return `(${c}<<16>>16)`;
     case 'u16': return `(${c}&65535)`;
     case 'i32': return `(${c}|0)`;
-    case 'u32': return `(${c}>>>0)`;
+    case 'u32': return `((${c})>>>0)`; // >>> comes before & ^ | in JavaScript
     case 'i64': return `$.i64(${c})`;
     case 'u64': return `$.u64(${c})`;
     case 'bool': return `!!(${c})`;
@@ -149,6 +149,7 @@ function classLayout(d) {
     return pos;
   };
   if (d.vtable) place({ k: 'ptr' });
+  if (d.prints) place(intT()); // Print keeps an error number
   if (d.baseD) {
     const [s, a] = classLayout(d.baseD);
     align = Math.max(align, a);

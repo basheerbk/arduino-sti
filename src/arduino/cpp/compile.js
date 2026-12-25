@@ -7,6 +7,7 @@ import { preprocess } from './preprocess.js';
 import { Parser } from './parser.js';
 import { SketchGen, builtins, otherBuiltins, functionNames, STRING_METHODS } from './builtins.js';
 import { Env, constantNames, kitLibraries, libraryClasses, readyObjects, methodNames } from './libmeta.js';
+import { textNames } from './libtext.js';
 import { target } from './types.js';
 
 /**
@@ -15,8 +16,8 @@ import { target } from './types.js';
  * more, but only 124,580 bytes are for variables like these; its core is about 21,000.
  */
 const MEMORY = {
-  uno: { size: 2048, core: 9, serial: 179, libs: { 'Wire.h': 216, 'Servo.h': 37 } },
-  esp32: { size: 124580, core: 21000, serial: 0, libs: {} },
+  uno: { size: 2048, core: 9, serial: 179, heap: 10, libs: { 'Wire.h': 216, 'Servo.h': 37 } },
+  esp32: { size: 124580, core: 21000, serial: 0, heap: 0, libs: {} },
 };
 const TRIES = 20;
 
@@ -31,10 +32,11 @@ export function compile(source, tabs = {}) {
   target.wide = currentBoard().type === 'esp32';
   const env = new Env(builtins(), otherBuiltins());
   let files = [];
-  const fail = (errors) => ({ ok: false, errors: tidy(errors, files) });
+  let from = new Map();
+  const fail = (errors) => ({ ok: false, errors: tidy(errors, files, from) });
   try {
     const pp = preprocess(source, tabs, env);
-    files = pp.files;
+    ({ files, from } = pp);
     const items = new Parser(pp.toks, env).parseProgram();
     // A variable whose address is taken has to live in an array. The generator only finds that
     // out on the way, so it starts again until it knows them all.
@@ -47,7 +49,7 @@ export function compile(source, tabs = {}) {
       if (!gen.again) break;
     }
     if (gen.errors.length) return fail(gen.errors);
-    const memory = memoryUse(gen, env.includes);
+    const memory = memoryUse(gen, code, env.includes, pp.toks.some((t) => t.t === 'id' && HEAP.has(t.v)));
     if (memory.used > memory.size) return fail([new CompileError(tooMuch(memory))]);
     return { ok: true, code, factory: new Function('$', '$lib', code), usesSerial: gen.uses.has('Serial'), includes: [...env.includes], files, memory };
   } catch (e) {
@@ -59,9 +61,12 @@ export function compile(source, tabs = {}) {
   }
 }
 
-function memoryUse(gen, includes) {
-  const { size, core, serial, libs } = MEMORY[target.wide ? 'esp32' : 'uno'];
-  let used = gen.globalBytes() + core;
+/** Words that bring in malloc(), which needs some variables of its own. */
+const HEAP = new Set(['String', 'new', 'malloc', 'calloc', 'realloc', 'strdup']);
+function memoryUse(gen, code, includes, usesHeap) {
+  const { size, core, serial, heap, libs } = MEMORY[target.wide ? 'esp32' : 'uno'];
+  let used = gen.globalBytes(code) + core;
+  if (usesHeap) used += heap;
   if (gen.uses.has('Serial') || includes.has('DHT.h')) used += serial; // the DHT library brings Serial along
   for (const h of includes) used += libs[h] ?? 0;
   return { used, size };
@@ -71,11 +76,15 @@ function tooMuch({ used, size }) {
   return `${what} ${target.wide ? 'Make your arrays smaller.' : 'Make your arrays smaller, or put texts in F("...").'}`;
 }
 
-/** Sorted, without repeats, and with the name of the tab. */
-function tidy(errors, files) {
+/** Sorted, without repeats, and with the name of the tab. A mistake inside a library is shown at its #include. */
+function tidy(errors, files, from) {
   const seen = new Set();
   const out = [];
-  for (const { line, col, f = 0, message } of errors) {
+  for (let { line, col, f = 0, message } of errors) {
+    if (from.has(f)) {
+      message = `${files[f]} doesn't work with this sketch: ${message}. Does the sketch use a name that belongs to the library?`;
+      while (from.has(f)) ({ line, col, f } = from.get(f)); // one library can bring in another
+    }
     const key = `${f}:${line}:${message}`;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -96,5 +105,6 @@ export function knownNames() {
     classes: libraryClasses(esp32),
     objects: readyObjects(esp32),
     methods: (cls) => (cls === 'String' ? STRING_METHODS : methodNames(cls)),
+    broughtBy: textNames, // header → names
   };
 }

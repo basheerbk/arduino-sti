@@ -92,6 +92,9 @@ export function buildNetlist(project, geom) {
     }
   }
 
+  // Resistors that a signal still gets through
+  const small = project.parts.filter((p) => p.type === 'resistor' && Number(p.props?.value) <= 1000).map((p) => [`${p.id}:1`, `${p.id}:2`]);
+
   // Number the nets
   const netOf = new Map();
   const rootIndex = new Map();
@@ -125,6 +128,18 @@ export function buildNetlist(project, geom) {
     plugged,
     count: members.length,
     net: (partId, pin) => netOf.get(pinKey(partId, pin)),
+    /** The nets that this pin gets its signal from: its own, and those behind a small resistor in the wire. */
+    reach(partId, pin) {
+      const nets = new Set([netOf.get(pinKey(partId, pin))]);
+      for (const n of nets) {
+        for (const ends of small) {
+          const [a, b] = ends.map((k) => netOf.get(k));
+          if (a === n) nets.add(b);
+          else if (b === n) nets.add(a);
+        }
+      }
+      return nets;
+    },
     /** Arduino pin number wired to this part pin, or null. */
     arduinoPin(partId, pin) {
       const n = netOf.get(pinKey(partId, pin));

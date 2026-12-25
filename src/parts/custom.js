@@ -24,6 +24,9 @@ class SvgPart extends HTMLElement {
   get pinInfo() {
     return this.constructor.PINS;
   }
+  get size() {
+    return this.constructor;
+  }
 
   setState(patch) {
     let changed = false;
@@ -37,7 +40,7 @@ class SvgPart extends HTMLElement {
   }
 
   render() {
-    const { W, H } = this.constructor;
+    const { W, H } = this.size;
     this.shadowRoot.innerHTML = `
       <style>
         :host { display: block; width: ${W}px; height: ${H}px; }
@@ -408,7 +411,374 @@ class Battery9V extends SvgPart {
   }
 }
 
+// ---------------------------------------------------------------- Relay module (1 channel)
+
+class Relay extends SvgPart {
+  static W = 18 * P;
+  static H = 8 * P;
+  static PINS = [
+    { name: 'VCC', x: 0, y: 3 * P },
+    { name: 'GND', x: 0, y: 4 * P },
+    { name: 'IN', x: 0, y: 5 * P },
+    { name: 'NO', x: 18 * P, y: 2 * P },
+    { name: 'COM', x: 18 * P, y: 4 * P },
+    { name: 'NC', x: 18 * P, y: 6 * P },
+  ];
+  static DEFAULTS = { powered: false, on: false };
+
+  svg({ powered, on }) {
+    const { W, H } = Relay;
+    const left = 5.4 * P;
+    const right = 13.2 * P;
+    const arm = on ? 2.6 * P : 5.4 * P; // where the contact inside points to
+    const cx = 14.9 * P;
+    const screw = ({ name, y }) => `
+      <rect x="${W - 9}" y="${y - 2.5}" width="9" height="5" fill="#cfd8dc" stroke="#90a4ae" stroke-width="0.5"/>
+      <circle cx="${cx}" cy="${y}" r="6" fill="#cfd8dc" stroke="#607d8b" stroke-width="0.8"/>
+      <line x1="${cx - 4}" y1="${y - 2}" x2="${cx + 4}" y2="${y + 2}" stroke="#607d8b" stroke-width="1.6"/>
+      <text x="${W - 14}" y="${y - 5}" font-size="5" fill="#fff" text-anchor="middle">${name}</text>`;
+    return `
+      <rect x="8" y="1" width="${W - 16}" height="${H - 2}" rx="3" fill="#0f5132"/>
+      <rect x="${right + 0.4 * P}" y="4" width="${W - right - 0.4 * P - 6}" height="${H - 8}" rx="2" fill="#2e7d32"/>
+      <rect x="${left}" y="6" width="${right - left}" height="${H - 12}" rx="2" fill="#1565c0" stroke="#0d3c78"/>
+      <text x="${left + 5}" y="${H - 11}" font-size="5" fill="#bbdefb">RELAY 5V</text>
+      <g stroke="#fff" stroke-width="1.4" stroke-linecap="round" fill="none">
+        <path d="M ${right - 5} ${2 * P} L ${right - 20} ${2 * P} L ${right - 20} ${2.6 * P}"/>
+        <path d="M ${right - 5} ${6 * P} L ${right - 20} ${6 * P} L ${right - 20} ${5.4 * P}"/>
+        <path d="M ${right - 5} ${4 * P} L ${right - 12} ${4 * P} M ${left + 14} ${4 * P} L ${right - 20} ${arm}"/>
+      </g>
+      <circle cx="${left + 14}" cy="${4 * P}" r="2" fill="#fff"/>
+      <path d="M ${left + 14} ${4 * P} L ${right - 12} ${4 * P}" stroke="#fff" stroke-width="0.5" stroke-dasharray="1.5 1.5"/>
+      ${smdLed(2.9 * P, 11, powered, '#ff3b3b')}${smdLed(4.1 * P, 11, powered && on, '#39ff6a')}
+      <text x="${2.9 * P}" y="18" font-size="3.6" fill="#fff" text-anchor="middle">PWR</text>
+      <text x="${4.1 * P}" y="18" font-size="3.6" fill="#fff" text-anchor="middle">ON</text>
+      ${Relay.PINS.slice(3).map(screw).join('')}
+      ${headerPins(Relay.PINS.slice(0, 3), 'left')}`;
+  }
+}
+
+// ---------------------------------------------------------------- Joystick (KY-023)
+
+const STICK = 22; // how far the stick can be pushed (px)
+const HOLD = 130; // ms: a press that doesn't move is the push button, not a tilt
+
+/** Drag the stick to tilt it; press it without moving for the button. Events: use, button-press, button-release. */
+class Joystick extends SvgPart {
+  static W = 13 * P;
+  static H = 11 * P;
+  static PINS = [
+    { name: 'GND', x: 0, y: 3 * P },
+    { name: 'VCC', x: 0, y: 4 * P, label: '+5V' },
+    { name: 'VRx', x: 0, y: 5 * P },
+    { name: 'VRy', x: 0, y: 6 * P },
+    { name: 'SW', x: 0, y: 7 * P },
+  ];
+  static DEFAULTS = { powered: false, pressed: false };
+
+  constructor() {
+    super();
+    this.x = this.y = 0; // -1 (left, up) … 1 (right, down)
+    this.shadowRoot.addEventListener('pointerdown', (e) => {
+      // Only while the simulation runs: before that, a drag moves the whole part.
+      if (!e.target.closest?.('.stick') || !this.closest('.locked')) return;
+      e.preventDefault();
+      this.grab(e);
+    });
+  }
+
+  grab(down) {
+    const from = this.local(down);
+    let moved = false;
+    let timer = setTimeout(() => this.press(true), HOLD);
+    const move = (e) => {
+      if (e.pointerId !== down.pointerId) return;
+      const at = this.local(e);
+      const dx = at.x - from.x;
+      const dy = at.y - from.y;
+      if (!moved && Math.hypot(dx, dy) < 3) return;
+      moved = true;
+      clearTimeout(timer);
+      this.tilt(Math.max(-1, Math.min(1, dx / STICK)), Math.max(-1, Math.min(1, dy / STICK)));
+    };
+    const up = (e) => {
+      if (e.pointerId !== down.pointerId) return;
+      clearTimeout(timer);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      if (!moved && !this.state.pressed) {
+        // a quick tap: long enough for the sketch to see it
+        this.press(true);
+        timer = setTimeout(() => this.press(false), HOLD);
+      } else this.press(false);
+      this.tilt(0, 0);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  }
+  /** Where the pointer is on the part itself, also when it is turned or zoomed. */
+  local(e) {
+    const m = this.shadowRoot.querySelector('svg').getScreenCTM();
+    return new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+  }
+  press(pressed) {
+    if (this.state.pressed === pressed) return;
+    this.state.pressed = pressed;
+    this.place();
+    this.dispatchEvent(new Event(pressed ? 'button-press' : 'button-release'));
+  }
+  tilt(x, y) {
+    if (x === this.x && y === this.y) return;
+    Object.assign(this, { x, y });
+    this.place();
+    this.dispatchEvent(new CustomEvent('use', { detail: { x, y } }));
+  }
+  /** Moves the stick without drawing everything again, so a finger on it isn't lost. */
+  place() {
+    const s = this.shadowRoot.querySelector('.stick');
+    s?.setAttribute('transform', this.where());
+    s?.classList.toggle('pressed', this.state.pressed);
+  }
+  where() {
+    return `translate(${(this.x * 11).toFixed(1)} ${(this.y * 11).toFixed(1)}) ${this.state.pressed ? `translate(${7.4 * P} ${5 * P}) scale(0.93) translate(${-7.4 * P} ${-5 * P})` : ''}`;
+  }
+
+  css() {
+    return '.stick { cursor: grab; touch-action: none; }';
+  }
+
+  svg({ powered, pressed }) {
+    const { W, H } = Joystick;
+    const cx = 7.4 * P;
+    const cy = 5 * P;
+    return `
+      <rect x="8" y="1" width="${W - 9}" height="${H - 2}" rx="4" fill="#1b1b1b" stroke="#000"/>
+      <circle cx="15" cy="8" r="3" fill="#eef1f4"/><circle cx="${W - 8}" cy="8" r="3" fill="#eef1f4"/>
+      <circle cx="15" cy="${H - 8}" r="3" fill="#eef1f4"/><circle cx="${W - 8}" cy="${H - 8}" r="3" fill="#eef1f4"/>
+      <text x="${cx + 4}" y="${H - 5}" font-size="5" fill="#fff" text-anchor="middle">JOYSTICK</text>
+      ${smdLed(3.4 * P, H - 14, powered, '#ff3b3b')}
+      <circle cx="${cx}" cy="${cy}" r="39" fill="#2b2b2b" stroke="#444" stroke-width="1"/>
+      <circle cx="${cx}" cy="${cy}" r="33" fill="#111"/>
+      <g fill="#8a949e">
+        <path d="M ${cx - 37.5} ${cy} l 4 -3 v 6 z"/><path d="M ${cx + 37.5} ${cy} l -4 -3 v 6 z"/>
+        <path d="M ${cx} ${cy - 37.5} l -3 4 h 6 z"/><path d="M ${cx} ${cy + 37.5} l -3 -4 h 6 z"/>
+      </g>
+      <g class="stick${pressed ? ' pressed' : ''}" transform="${this.where()}">
+        <circle cx="${cx}" cy="${cy}" r="24" fill="#3a3a3a" stroke="#555" stroke-width="1"/>
+        <circle cx="${cx}" cy="${cy}" r="18" fill="#2a2a2a" stroke="#4a4a4a" stroke-width="0.8"/>
+        <circle cx="${cx}" cy="${cy}" r="11" fill="#333"/>
+      </g>
+      ${headerPins(Joystick.PINS, 'left')}`;
+  }
+}
+
+// ---------------------------------------------------------------- Motion sensor (HC-SR501 PIR)
+
+class MotionSensor extends SvgPart {
+  static W = 9 * P;
+  static H = 9 * P;
+  static PINS = [
+    { name: 'VCC', x: 3.5 * P, y: 9 * P },
+    { name: 'OUT', x: 4.5 * P, y: 9 * P },
+    { name: 'GND', x: 5.5 * P, y: 9 * P },
+  ];
+  static DEFAULTS = { powered: false, motion: false };
+
+  css() {
+    return 'svg { cursor: pointer; } @keyframes wave { from { opacity: 0.2; } to { opacity: 1; } } .wave { animation: wave 0.45s infinite alternate; }';
+  }
+
+  svg({ motion }) {
+    const W = MotionSensor.W;
+    const cx = W / 2;
+    const cy = 34;
+    const cells = [];
+    for (let row = -4; row <= 4; row++) {
+      for (let col = -4; col <= 4; col++) {
+        const x = cx + (col + (row & 1 ? 0.5 : 0)) * 8;
+        const y = cy + row * 7;
+        if (Math.hypot(x - cx, y - cy) < 26) cells.push(`<circle cx="${x.toFixed(1)}" cy="${y}" r="4"/>`);
+      }
+    }
+    return `
+      ${motion ? `<g class="wave" fill="none" stroke="#ff7043" stroke-width="2.4" stroke-linecap="round">
+        <path d="M ${cx - 12} -5 q 12 -9 24 0"/><path d="M ${cx - 18} -11 q 18 -13 36 0"/></g>
+        <text x="${cx}" y="-22" font-size="7" font-weight="bold" fill="#d84315" text-anchor="middle">MOTION</text>` : ''}
+      <rect x="1" y="1" width="${W - 2}" height="${9 * P - 11}" rx="3" fill="#1b6b3a"/>
+      <circle cx="6" cy="${9 * P - 17}" r="2.6" fill="#eef1f4"/><circle cx="${W - 6}" cy="${9 * P - 17}" r="2.6" fill="#eef1f4"/>
+      <rect x="${cx - 32}" y="2.5" width="64" height="63" rx="3" fill="#e4e9ec" stroke="#c3ccd2"/>
+      <circle cx="${cx}" cy="${cy}" r="30" fill="${motion ? '#ffe9e0' : '#f7f9fa'}" stroke="#cfd6db"/>
+      <g fill="none" stroke="#d3dadf" stroke-width="0.8">${cells.join('')}</g>
+      <ellipse cx="${cx - 9}" cy="${cy - 12}" rx="9" ry="5" fill="#fff" opacity="0.8" transform="rotate(-30 ${cx - 9} ${cy - 12})"/>
+      ${headerPins(MotionSensor.PINS)}`;
+  }
+}
+
+// ---------------------------------------------------------------- OLED display 128 × 64
+
+/** The dots of the top 16 rows, and of the others. */
+const OLED_COLORS = { white: ['#eef6ff', '#eef6ff'], blue: ['#58c4ff', '#58c4ff'], two: ['#ffd83d', '#58c4ff'] };
+
+/** Larger than the real module (27 mm), so that its small letters can be read. */
+class Oled extends SvgPart {
+  static W = 15 * P;
+  static H = 13.5 * P;
+  static PINS = ['GND', 'VCC', 'SCL', 'SDA'].map((name, i) => ({ name, x: (6 + i) * P, y: 0 }));
+  static DEFAULTS = { color: 'white' };
+
+  constructor() {
+    super();
+    this.screen = document.createElement('canvas');
+    Object.assign(this.screen, { width: 512, height: 256 });
+    this.small = document.createElement('canvas');
+    Object.assign(this.small, { width: 128, height: 64 });
+    this.dots = null;
+  }
+  render() {
+    super.render();
+    this.shadowRoot.append(this.screen);
+    this.paint();
+  }
+  css() {
+    return ':host { position: relative; } canvas { position: absolute; left: 8px; top: 35px; width: 128px; height: 64px; }';
+  }
+  /** dots: 128 × 64 values, 1 for light; level: how bright, 0 to 1 */
+  show(dots, level) {
+    this.dots = dots;
+    this.level = level;
+    this.paint();
+  }
+  paint() {
+    const { screen, small, dots } = this;
+    const c = screen.getContext('2d');
+    c.clearRect(0, 0, 512, 256);
+    if (!dots) return;
+    const s = small.getContext('2d');
+    const image = s.createImageData(128, 64);
+    const px = new Uint32Array(image.data.buffer);
+    const [top, rest] = (OLED_COLORS[this.state.color] ?? OLED_COLORS.white).map((hex) => {
+      const [r, g, b] = hex.match(/\w\w/g).map((x) => parseInt(x, 16));
+      return ((Math.round(this.level * 255) << 24) | (b << 16) | (g << 8) | r) >>> 0;
+    });
+    for (let i = 0; i < px.length; i++) if (dots[i]) px[i] = i < 128 * 16 ? top : rest;
+    s.putImageData(image, 0, 0);
+    c.imageSmoothingEnabled = false;
+    c.drawImage(small, 0, 0, 512, 256);
+  }
+
+  svg() {
+    const { W, H } = Oled;
+    const holes = [[7, 9], [W - 7, 9], [7, H - 7], [W - 7, H - 7]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.6" fill="#eef1f4" stroke="#d4af37" stroke-width="1.2"/>`);
+    return `
+      <rect x="0.5" y="2" width="${W - 1}" height="${H - 2.5}" rx="4" fill="#17457c"/>
+      ${holes.join('')}
+      <rect x="2" y="24" width="${W - 4}" height="86" rx="1.5" fill="#101418"/>
+      <rect x="2" y="24" width="${W - 4}" height="80" rx="1.5" fill="#07090b" stroke="#2a3138" stroke-width="0.8"/>
+      <rect x="48" y="106" width="48" height="${H - 107}" fill="#2b2f33"/>
+      <path d="M 53 108 V ${H - 3} M 59 108 V ${H - 3} M 65 108 V ${H - 3} M 71 108 V ${H - 3} M 77 108 V ${H - 3} M 83 108 V ${H - 3} M 89 108 V ${H - 3}" stroke="#8a6d3b" stroke-width="1.4"/>
+      ${headerPins(Oled.PINS, 'up')}`;
+  }
+}
+
+/**
+ * NeoPixels: a strip or a ring of LEDs that each show their own colour.
+ * What they get are amounts of light, so half of 255 looks like three quarters as bright, as on the real ones.
+ */
+class Pixels extends SvgPart {
+  static DEFAULTS = { count: 8, ring: false };
+  static GLOW = 18; // how far the light shines past the part
+
+  constructor() {
+    super();
+    this.light = document.createElement('canvas');
+    this.colors = null;
+  }
+  get size() {
+    const { count, ring } = this.state;
+    return ring ? { W: (count / 2 + 5) * P, H: (count / 2 + 6.5) * P } : { W: (2 * count + 2) * P, H: 5 * P };
+  }
+  get pinInfo() {
+    const { W, H } = this.size;
+    const names = this.state.ring ? ['GND', 'VCC', 'DIN', 'DOUT'] : ['VCC', 'DIN', 'GND', 'VCC.2', 'DOUT', 'GND.2'];
+    const at = (i) => (this.state.ring ? W / 2 + (i - 1.5) * P : i < 3 ? (i + 1) * P : W - (6 - i) * P);
+    return names.map((name, i) => ({ name, label: name.replace('VCC', '5V').replace('DOUT', 'DO').replace('.2', ''), x: at(i), y: H }));
+  }
+  /** The middle of each LED, and where its number is written. */
+  get places() {
+    const { count, ring } = this.state;
+    const c = this.size.W / 2;
+    return Array.from({ length: count }, (_, i) => {
+      if (!ring) return { x: (2 * i + 2) * P, y: 13, turn: 0, nx: (2 * i + 2) * P, ny: 26 };
+      const a = (i / count) * 2 * Math.PI;
+      return { x: c + (c - 10) * Math.sin(a), y: c - (c - 10) * Math.cos(a), turn: (i / count) * 360, nx: c + (c - 23) * Math.sin(a), ny: c - (c - 23) * Math.cos(a) + 1.6 };
+    });
+  }
+
+  render() {
+    super.render();
+    const { W, H } = this.size;
+    const { GLOW } = Pixels;
+    Object.assign(this.light, { width: 2 * (W + 2 * GLOW), height: 2 * (H + 2 * GLOW) });
+    this.light.style.cssText = `left:${-GLOW}px;top:${-GLOW}px;width:${W + 2 * GLOW}px;height:${H + 2 * GLOW}px`;
+    this.shadowRoot.append(this.light);
+    this.paint();
+  }
+  css() {
+    return ':host { position: relative; } canvas { position: absolute; pointer-events: none; }';
+  }
+  /** colors: three bytes for each LED: red, green, blue */
+  show(colors) {
+    this.colors = colors;
+    this.paint();
+  }
+  paint() {
+    const { colors, light } = this;
+    const c = light.getContext('2d');
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, light.width, light.height);
+    if (!colors) return;
+    c.setTransform(2, 0, 0, 2, 2 * Pixels.GLOW, 2 * Pixels.GLOW);
+    c.globalCompositeOperation = 'lighter';
+    const seen = (v) => (v / 255) ** (1 / 2.2);
+    this.places.forEach(({ x, y }, i) => {
+      const rgb = [...colors.subarray(3 * i, 3 * i + 3)];
+      const top = Math.max(...rgb);
+      if (!top) return;
+      const color = rgb.map((v) => Math.round((255 * seen(v)) / seen(top)));
+      const spot = (r, inner, outer) => {
+        const g = c.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, `rgba(${inner},${seen(top)})`);
+        g.addColorStop(0.55, `rgba(${color},${seen(top) * outer})`);
+        g.addColorStop(1, `rgba(${color},0)`);
+        c.fillStyle = g;
+        c.fillRect(x - r, y - r, 2 * r, 2 * r);
+      };
+      spot(Pixels.GLOW, color, 0.28);
+      spot(8, color.map((v) => Math.round(v + (255 - v) * 0.45)), 0.95);
+    });
+  }
+
+  svg({ count, ring }) {
+    const { W, H } = this.size;
+    const c = W / 2;
+    const board = ring
+      ? `<path d="M 0.5 ${c} a ${c - 0.5} ${c - 0.5} 0 1 1 ${W - 1} 0 a ${c - 0.5} ${c - 0.5} 0 1 1 ${1 - W} 0 Z M 19.5 ${c} a ${c - 19.5} ${c - 19.5} 0 1 0 ${W - 39} 0 a ${c - 19.5} ${c - 19.5} 0 1 0 ${39 - W} 0 Z" fill="#17191d"/>
+        <rect x="${c - 2.2 * P}" y="${W - 6}" width="${4.4 * P}" height="${H - W - 1}" rx="2" fill="#17191d"/>`
+      : `<rect x="0.5" y="1" width="${W - 1}" height="${H - 8}" rx="2.5" fill="#17191d"/>`;
+    const leds = this.places.map(({ x, y, turn, nx, ny }, i) => `
+      <g transform="translate(${x} ${y}) rotate(${turn})">
+        <rect x="-6.5" y="-6.5" width="13" height="13" rx="1" fill="#e7eaed" stroke="#9aa1a8" stroke-width="0.4"/>
+        <circle r="5" fill="#5d656e"/><circle r="5" fill="none" stroke="#c9ced3" stroke-width="0.8"/>
+        <path d="M -2.6 -1.2 H 1.4 V 1.6 M -1.6 2.2 L 2.4 -2" fill="none" stroke="#8b939b" stroke-width="0.7"/>
+      </g>
+      ${count > 16 && ring && i % 2 ? '' : `<text x="${nx}" y="${ny}" font-size="4.6" fill="#8f979f" text-anchor="middle">${i}</text>`}`);
+    return `${board}${leds.join('')}${headerPins(this.pinInfo)}`;
+  }
+}
+
 const defs = {
+  'sim-pixels': Pixels,
   'sim-breadboard': Breadboard,
   'sim-button-module': ButtonModule,
   'sim-ir-sensor': IRSensor,
@@ -417,6 +787,10 @@ const defs = {
   'sim-dht11': DHT11,
   'sim-stepper-driver': StepperDriver,
   'sim-battery-9v': Battery9V,
+  'sim-relay': Relay,
+  'sim-joystick': Joystick,
+  'sim-pir': MotionSensor,
+  'sim-oled': Oled,
 };
 for (const [tag, cls] of Object.entries(defs)) {
   if (!customElements.get(tag)) customElements.define(tag, cls);

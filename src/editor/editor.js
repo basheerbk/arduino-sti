@@ -232,13 +232,15 @@ export class Editor {
         this.interact(part, k, part.props[k], true);
       });
     }
+    def.mount?.(el, (key, value) => !this.dragMoved && this.interact(part, key, value));
     (el.updateComplete ?? Promise.resolve()).then(() => this.buildPinHotspots(part));
     return part;
   }
 
+  /** A part is used: its state changes, or one of its settings (isProp). key can hold several: { x, y }. */
   interact(part, key, value, isProp = false) {
-    if (!isProp) this.runtime.get(part.id)[key] = value;
-    this.onInteract?.(part, key, value);
+    if (!isProp) Object.assign(this.runtime.get(part.id), typeof key === 'object' ? key : { [key]: value });
+    this.onInteract?.(part, key, value, isProp);
   }
 
   addPart(type, x, y, props = {}) {
@@ -299,10 +301,16 @@ export class Editor {
 
   setProp(id, key, value) {
     const part = this.part(id);
+    const pins = JSON.stringify(this.pins(part));
     part.props[key] = value;
     const el = this.elements.get(id);
     CATALOG[part.type].apply?.(el, part.props);
     el.setState?.({ [key]: value });
+    if (JSON.stringify(this.pins(part)) !== pins) { // a strip with more LEDs has its pins somewhere else
+      this.snapPart(part);
+      this.placeWrapper(part);
+      this.buildPinHotspots(part);
+    }
     if (!this.locked) this.commit();
   }
 
@@ -576,6 +584,7 @@ export class Editor {
 
   setLocked(locked) {
     this.locked = locked;
+    this.dragMoved = false; // or the first press on a part would still count as the end of a drag
     this.cancelWire();
     this.canvas.classList.toggle('locked', locked);
   }
@@ -716,6 +725,8 @@ export class Editor {
       }
       if (partEl) {
         const id = partEl.dataset.id;
+        // While running, a part that is used by hand isn't selected: its panel could cover it.
+        if (this.locked && CATALOG[this.part(id).type].byHand) return;
         if (this.selection?.id !== id) this.select({ kind: 'part', id });
         if (this.locked) return; // let the part itself handle clicks (buttons, knobs)
         // Knob of the potentiometer: let it turn instead of dragging the part

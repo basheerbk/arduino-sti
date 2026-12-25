@@ -6,6 +6,7 @@
 // JavaScript function to call when it is called differently there.
 import { T, arr, ptr, fnT, obj, constOf, target, intT, uintT, doubleT } from './types.js';
 import { errAt } from './errors.js';
+import { LIB_TEXT, textClass } from './libtext.js';
 
 // ---------------------------------------------------------------- types in descriptions
 
@@ -72,6 +73,7 @@ export const LIB_META = {
   TwoWire: {
     base: 'Stream',
     header: 'Wire.h',
+    wide: 'setPins(int,int):bool getClock():u32 setBufferSize(uint):uint setTimeOut(u16)',
     sigs: `begin() begin(int) begin(int,int,u32?):bool end() setClock(ulong) beginTransmission(int) endTransmission(bool?):u8
       requestFrom(int,int,int?):u8 available():int read():int onReceive(fni) onRequest(fn)`,
   },
@@ -172,7 +174,7 @@ export function derives(name, base) {
 export function methodNames(name) {
   const out = new Set(isPrint(name) ? [...PRINT.split(' '), ...(target.wide ? ['printf'] : [])] : []);
   for (let m = LIB_META[name]; m; m = LIB_META[m.base]) for (const k of [...Object.keys(m.own), ...(target.wide ? Object.keys(m.ownWide) : [])]) out.add(k);
-  return [...out];
+  return [...out, ...(textClass(name) ?? [])];
 }
 
 // ---------------------------------------------------------------- constants
@@ -245,9 +247,12 @@ const HEADERS = {
   'climits': NONE, 'float.h': NONE, 'inttypes.h': NONE, 'assert.h': NONE, 'Print.h': NONE, 'Stream.h': NONE, 'WString.h': NONE, 'HardwareSerial.h': NONE, 'binary.h': NONE,
   'Wire.h': ['TwoWire'], 'Servo.h': ['Servo'], 'LiquidCrystal_I2C.h': ['LiquidCrystal_I2C'], 'DHT.h': ['DHT'], 'DHT_U.h': NONE, 'Adafruit_Sensor.h': NONE,
   'Stepper.h': ['Stepper'], 'NewPing.h': ['NewPing'], 'EEPROM.h': ['EEPROMClass'],
+  // sketches for displays include these too, although a display on I2C doesn't need them
+  'SPI.h': NONE, 'Adafruit_I2CDevice.h': NONE, 'Adafruit_SPIDevice.h': NONE, 'gfxfont.h': NONE,
+  ...Object.fromEntries(Object.keys(LIB_TEXT).map((h) => [h, NONE])),
 };
 const UNO_HEADERS = {
-  'avr/pgmspace.h': NONE, 'avr/io.h': NONE, 'avr/interrupt.h': NONE, 'util/delay.h': NONE, 'util/atomic.h': NONE, 'pins_arduino.h': NONE,
+  'avr/pgmspace.h': NONE, 'avr/io.h': NONE, 'avr/interrupt.h': NONE, 'avr/power.h': NONE, 'util/delay.h': NONE, 'util/atomic.h': NONE, 'pins_arduino.h': NONE,
 };
 const ESP32_HEADERS = {
   'ESP32Servo.h': ['Servo'], 'Preferences.h': ['Preferences'], 'pgmspace.h': NONE, 'avr/pgmspace.h': NONE, 'functional': NONE, 'algorithm': NONE, 'esp_system.h': NONE,
@@ -259,7 +264,7 @@ const ESP32_HEADERS = {
 const BRINGS = { 'LiquidCrystal_I2C.h': 'Wire.h', 'ESP32Servo.h': 'Servo.h' };
 const headers = () => (target.wide ? { ...HEADERS, ...ESP32_HEADERS } : { ...HEADERS, ...UNO_HEADERS });
 /** The libraries of a board, for messages and the editor. */
-export const kitLibraries = (esp32) => [esp32 ? 'ESP32Servo.h' : 'Servo.h', 'LiquidCrystal_I2C.h', 'DHT.h', 'Stepper.h', 'NewPing.h', 'Wire.h', 'EEPROM.h', ...(esp32 ? ['Preferences.h', 'Ticker.h'] : [])];
+export const kitLibraries = (esp32) => [esp32 ? 'ESP32Servo.h' : 'Servo.h', 'LiquidCrystal_I2C.h', 'DHT.h', 'Stepper.h', 'NewPing.h', 'Keypad.h', 'SevSeg.h', 'Adafruit_SSD1306.h', 'Adafruit_NeoPixel.h', 'IRremote.hpp', 'Wire.h', 'EEPROM.h', ...(esp32 ? ['Preferences.h', 'Ticker.h'] : [])];
 
 /** Things that exist on the real boards, but not in the simulator. */
 const NOT_HERE = [
@@ -268,6 +273,7 @@ const NOT_HERE = [
   [/^(BluetoothSerial|BLE)/, "'$' (Bluetooth) isn't available in the simulator"],
   [/^(ISR|wdt_|set_sleep_mode|sleep_)/, "'$' isn't available in the simulator — use attachInterrupt() or millis()"],
   [/^(SPI|SD|Tone|Keyboard|Mouse|SoftwareSerial)$/, "'$' isn't available in the simulator"],
+  [/^(IrSender|IRsend)$/, "'$' isn't available in the simulator: it can receive the signals of the IR remote, but it can't send any"],
 ];
 
 
@@ -334,6 +340,8 @@ function boardMacros() {
     add('SET_LOOP_TASK_STACK_SIZE', '', ['size']);
     add('BIT', '(1UL<<(nr))', ['nr']);
     add('pdTICKS_TO_MS', '((uint32_t)(ticks))', ['ticks']);
+    add('digitalPinIsValid', '((p) >= 0 && (p) < 40 && (p) != 24 && ((p) < 28 || (p) > 31))', ['p']);
+    add('digitalPinCanOutput', '(digitalPinIsValid(p) && (p) < 34)', ['p']);
   } else {
     add('__AVR__', '1');
     add('__AVR_ATmega328P__', '1');
@@ -374,6 +382,8 @@ export class Env {
       const esp = !target.wide && Object.hasOwn(ESP32_HEADERS, name);
       if (esp || (!target.wide && /^(WiFi|WebServer|HTTPClient|ESP|esp_|driver\/|freertos\/)/.test(name))) throw errAt(`"${name}" is only for the ESP32 — this project uses an Arduino Uno`, tok);
       if (target.wide && Object.hasOwn(UNO_HEADERS, name)) throw errAt(`"${name}" is only for the Arduino Uno — this project uses an ESP32`, tok);
+      const font = /^Fonts\/(\w+\.h)$/.exec(name)?.[1];
+      if (font) throw errAt(`the fonts of Adafruit_GFX aren't in the simulator. Add a tab named ${font} and paste the text of that file into it (it is in the Fonts folder of the library).`, tok);
       const kit = kitLibraries(target.wide).join(', ');
       throw errAt(`"${name}" isn't available in the simulator. These libraries are: ${kit}. If it is a file of your own, add a tab with that name.`, tok);
     }
@@ -382,7 +392,7 @@ export class Env {
       for (const c of this.headers[h]) this.types.set(c, obj(c));
       Object.assign(this.constants, LIB_CONSTANTS[h]);
     }
-    return null;
+    return LIB_TEXT[name] ?? null;
   }
 
   // ---------- for the parser and the generator
@@ -393,6 +403,7 @@ export class Env {
     if (m?.header && !this.includes.has(m.header) && !(target.wide && name === 'Servo' && this.includes.has('ESP32Servo.h'))) return `'${name}' was not declared — add #include <${m.header}>`;
     if (!target.wide && (ONLY_ESP32.has(name) || m?.board === 'esp32')) return `'${name}' is only on the ESP32 — this project uses an Arduino Uno`;
     for (const [h, list] of Object.entries(LIB_CONSTANTS)) if (Object.hasOwn(list, name) && !this.includes.has(h)) return `'${name}' was not declared — add #include <${h}>`;
+    for (const [h, lib] of Object.entries(LIB_TEXT)) if (lib.names.includes(name) && !this.includes.has(h)) return `'${name}' was not declared — add #include <${h}>`;
     if (!target.wide && TIMER_REGISTERS.test(name)) return `the register ${name} isn't simulated — use millis(), tone(), analogWrite() or attachInterrupt() instead`;
     if (target.wide && REGISTERS.has(name)) return `'${name}' is only on the Arduino Uno — use digitalWrite() on an ESP32`;
     if (!target.wide && Object.hasOwn(CONSTANTS.esp32, name) && !Object.hasOwn(this.constants, name)) return `'${name}' is only on the ESP32 — this project uses an Arduino Uno`;
@@ -434,6 +445,9 @@ export class Env {
 
 export const constantNames = (esp32) => [...Object.keys(CONSTANTS[esp32 ? 'esp32' : 'uno']), ...Object.values(LIB_CONSTANTS).flatMap((c) => Object.keys(c))];
 /** Classes a sketch can make objects of, and the objects that are already there → their class. */
-export const libraryClasses = (esp32) => Object.values(LIB_META).filter((m) => m.header && m.ctor && (esp32 || m.board !== 'esp32')).map((m) => m.name);
-export const readyObjects = (esp32) => Object.fromEntries(Object.entries(OBJECTS).filter(([n]) => esp32 || !ONLY_ESP32.has(n)));
+export const libraryClasses = (esp32) => [
+  ...Object.values(LIB_META).filter((m) => m.header && m.ctor && (esp32 || m.board !== 'esp32')).map((m) => m.name),
+  ...Object.values(LIB_TEXT).flatMap((lib) => Object.keys(lib.classes)),
+];
+export const readyObjects = (esp32) => ({ ...Object.fromEntries(Object.entries(OBJECTS).filter(([n]) => esp32 || !ONLY_ESP32.has(n))), ...Object.assign({}, ...Object.values(LIB_TEXT).map((lib) => lib.objects)) });
 export { DIRECT, arr };

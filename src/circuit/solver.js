@@ -7,6 +7,10 @@
 const LEAK = 1e-9; // tiny conductance from every node to ground keeps the matrix solvable
 const LED_RD = 15; // LED dynamic resistance (Ω)
 const SWITCH_R = 0.01;
+// A relay's coil: it pulls in near its rated voltage and lets go only far below it.
+const COIL_R = 70;
+const COIL_ON = 3.75;
+const COIL_OFF = 1.5;
 
 /**
  * @param count   number of nets
@@ -18,10 +22,11 @@ export function solve(count, ground, elements) {
   const ledOn = elements.map(() => false);
   const powered = elements.map(() => false);
   const supply = elements.map(() => 0);
+  const pulled = elements.map(() => false); // relays: the contact is switched over
   let v = new Float64Array(count);
 
   for (let iter = 0; iter < 12; iter++) {
-    v = linearSolve(count, ground, elements, ledOn, powered, supply);
+    v = linearSolve(count, ground, elements, ledOn, powered, supply, pulled);
 
     let changed = false;
     elements.forEach((e, i) => {
@@ -38,6 +43,16 @@ export function solve(count, ground, elements) {
         if (on !== powered[i] || (on && Math.abs(s - supply[i]) > 0.005)) {
           powered[i] = on;
           supply[i] = s;
+          changed = true;
+        }
+      } else if (e.kind === 'relay') {
+        const s = v[e.vcc] - v[e.gnd];
+        powered[i] = s >= COIL_OFF;
+        const signal = v[e.in] - v[e.gnd];
+        const asked = e.activeLow ? signal < s / 2 : signal > 2; // 3.3V from an ESP32 is enough
+        const on = asked && s >= (pulled[i] ? COIL_OFF : COIL_ON);
+        if (on !== pulled[i]) {
+          pulled[i] = on;
           changed = true;
         }
       }
@@ -57,6 +72,8 @@ export function solve(count, ground, elements) {
       }
       case 'module':
         return { powered: powered[i], supply: supply[i] };
+      case 'relay':
+        return { powered: powered[i], on: pulled[i], weak: powered[i] && !pulled[i] && v[e.vcc] - v[e.gnd] < COIL_ON };
       case 'src':
       case 'vsrc': {
         const current = (e.v - (v[e.p] - v[e.n])) / e.r; // out of the + terminal
@@ -69,7 +86,7 @@ export function solve(count, ground, elements) {
   return { v, results };
 }
 
-function linearSolve(n, ground, elements, ledOn, powered, supply) {
+function linearSolve(n, ground, elements, ledOn, powered, supply, pulled) {
   const G = Array.from({ length: n }, () => new Float64Array(n));
   const I = new Float64Array(n);
 
@@ -110,9 +127,16 @@ function linearSolve(n, ground, elements, ledOn, powered, supply) {
       case 'module':
         if (!powered[i]) break;
         for (const o of e.outputs) {
-          const volts = o.analog !== undefined ? o.analog * supply[i] : o.digital ? supply[i] : 0;
+          const high = Math.min(o.volts ?? Infinity, supply[i]);
+          const volts = o.analog !== undefined ? o.analog * supply[i] : o.digital ? high : 0;
           source(o.net, e.gnd, volts, o.analog !== undefined ? 1000 : 100);
         }
+        break;
+      case 'relay':
+        // an open input stays off: it is pulled to the side that means "off"
+        conduct(e.in, e.activeLow ? e.vcc : e.gnd, 1 / 10000);
+        if (pulled[i]) conduct(e.vcc, e.gnd, 1 / COIL_R);
+        conduct(e.com, pulled[i] ? e.no : e.nc, 1 / SWITCH_R);
         break;
     }
   });

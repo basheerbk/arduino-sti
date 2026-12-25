@@ -1,5 +1,5 @@
 import '@wokwi/elements';
-import { CATALOG, PALETTE, createPartElement } from './parts/catalog.js';
+import { CATALOG, OTHER_NAMES, PALETTE, createPartElement } from './parts/catalog.js';
 import { Editor, WIRE_COLORS, cleanProject } from './editor/editor.js';
 import { buildNetlist } from './circuit/netlist.js';
 import { BOARDS, boardPart, currentBoard, setBoard } from './boards.js';
@@ -52,10 +52,11 @@ const editor = new Editor($('canvas'), {
     save();
   },
   onSelect: renderInspector,
-  onInteract(part, key) {
-    engine?.invalidate();
-    if (editor.selection?.id === part.id && key !== 'pressed') renderInspector(editor.selection);
-    if (key !== 'pressed') save();
+  onInteract(part, key, value, isProp) {
+    engine?.interact(part.id, key, value);
+    if (!isProp) return;
+    if (editor.selection?.id === part.id) renderInspector(editor.selection);
+    save();
   },
   onHover(info) {
     const tip = $('pinTip');
@@ -85,8 +86,9 @@ function pinLabel(part, pin) {
     return [`ESP32 GPIO${n}`, ...notes.filter(Boolean)].join(' · ');
   }
   if (part.type === 'breadboard') return `Breadboard ${pin}`;
-  const names = { A: 'Anode (+)', C: 'Cathode (–)', VCC: 'VCC (+5V)', GND: 'GND' };
-  return `${CATALOG[part.type].label} · ${names[pin] ?? pin}`;
+  const { label, pinNames } = CATALOG[part.type];
+  const names = pinNames ?? { A: 'Anode (+)', C: 'Cathode (–)', VCC: 'VCC (+5V)' };
+  return `${label} · ${names[pin] ?? pin}`;
 }
 
 // ======================================================================= Code editor
@@ -170,7 +172,7 @@ function buildPalette() {
       } else {
         const def = CATALOG[type];
         label.textContent = def.label;
-        item.dataset.search = `${def.label} ${type} ${def.hint ?? ''}`.toLowerCase();
+        item.dataset.search = `${def.label} ${type} ${def.hint ?? ''} ${OTHER_NAMES[type] ?? ''}`.toLowerCase();
         item.title = def.hint ?? def.label;
         const el = createPartElement(type, { ...def.defaults });
         thumb.append(el);
@@ -225,13 +227,13 @@ function fitInto(el, box, pad = 6) {
 }
 
 $('palSearch').addEventListener('input', (e) => {
-  const q = e.target.value.trim().toLowerCase();
-  document.querySelector('.palette').classList.toggle('searching', !!q);
+  const words = e.target.value.toLowerCase().split(/[\s-]+/).filter(Boolean); // so "7 segment" finds 7-Segment
+  document.querySelector('.palette').classList.toggle('searching', words.length > 0);
   let any = false;
   for (const section of document.querySelectorAll('.pal-group')) {
     let shown = 0;
     for (const item of section.querySelectorAll('.pal-item')) {
-      const ok = !q || item.dataset.search.includes(q);
+      const ok = words.every((w) => item.dataset.search.includes(w));
       item.hidden = !ok;
       if (ok) shown++;
     }
@@ -365,8 +367,8 @@ function renderInspector(sel) {
     } else if (ctl.type === 'button') {
       const b = h('button', 'btn', ctl.label);
       b.onclick = () => {
-        editor.runtime.get(part.id).clapUntil = performance.now() + 150;
-        engine?.invalidate();
+        ctl.act?.(editor.runtime.get(part.id));
+        editor.interact(part, ctl.key, true);
       };
       row.append(b);
     }
@@ -884,6 +886,11 @@ function openHelp() {
     ['DHT.h', 'DHT11 · begin, readTemperature, readHumidity'],
     ['Stepper.h', 'Stepper · setSpeed, step'],
     ['NewPing.h', 'HC-SR04 · ping_cm, ping_median'],
+    ['Keypad.h', 'Keypad 4×4 · getKey, isPressed, waitForKey'],
+    ['SevSeg.h', '7-segment displays · begin, setNumber, refreshDisplay'],
+    ['Adafruit_SSD1306.h', 'OLED · begin, clearDisplay, print, drawCircle, display'],
+    ['Adafruit_NeoPixel.h', 'NeoPixels · begin, setPixelColor, fill, rainbow, show'],
+    ['IRremote.hpp', 'IR receiver · begin, decode, resume'],
     ['Wire.h', 'I2C · beginTransmission, write, endTransmission'],
     ...(esp32
       ? [

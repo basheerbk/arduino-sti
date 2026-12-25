@@ -29,8 +29,9 @@ compiler where it can. Which functions and libraries there are depends on the bo
 - **Language:** structs, classes (inheritance, virtual functions, operators), pointers and references,
   `new`/`delete`, templates, lambdas, function pointers, enums, multi-dimensional arrays, `PROGMEM`,
   the preprocessor (`#define` with arguments, `#if`…), and extra code tabs (`.h`, `.cpp`, `.ino`)
-- **Libraries, both boards:** `LiquidCrystal_I2C.h`, `DHT.h`, `Stepper.h`, `NewPing.h`, `Wire.h`, `EEPROM.h`,
-  and for servos `Servo.h` (Uno) or `ESP32Servo.h`
+- **Libraries, both boards:** `LiquidCrystal_I2C.h`, `DHT.h`, `Stepper.h`, `NewPing.h`, `Keypad.h`, `SevSeg.h`,
+  `Adafruit_SSD1306.h` with `Adafruit_GFX.h`, `Adafruit_NeoPixel.h`, `IRremote.hpp` (receiving), `Wire.h`,
+  `EEPROM.h`, and for servos `Servo.h` (Uno) or `ESP32Servo.h`
 - **ESP32 also:** `Preferences.h`, `Ticker.h`, FreeRTOS (tasks, queues, semaphores, event groups, timers),
   `Serial.printf`, `ledc…` PWM, `dacWrite`, `touchRead`, hardware timers, deep sleep, `ESP.restart()`
 - **Not available yet:** Wi-Fi and Bluetooth, SPI, `SoftwareSerial`, timer interrupts with `ISR()`, `goto`,
@@ -66,6 +67,16 @@ compiler where it can. Which functions and libraries there are depends on the bo
 | ESP32 | 30 pins | 3.3 V board (DevKit V1); a project has one board |
 | 9V Battery | +, – | powers circuits on its own |
 | Push Button (extra) | 4 legs | for the breadboard |
+| RGB LED | R, COM, G, B | common cathode or anode; a resistor for each colour |
+| NeoPixel Strip / Ring | GND, VCC, DIN, DOUT | `Adafruit_NeoPixel`; 4–30 LEDs; more of them in a row through DOUT |
+| 7-Segment Display / 4-Digit Display | A–G, DP, COM or DIG1–DIG4 | `SevSeg` or your own code; common cathode or anode |
+| OLED Display 128×64 | GND, VCC, SCL→A5, SDA→A4 | `Adafruit_SSD1306`, address 0x3C or 0x3D |
+| Keypad 4×4 | R1–R4, C1–C4 | `Keypad`; click its keys, then your own keyboard works too |
+| Joystick | GND, VCC, VRx, VRy, SW | drag the stick, click to press it |
+| Motion Sensor (PIR) | VCC, OUT, GND | click it to move in front of it; OUT HIGH for 3, 5 or 10 s |
+| IR Remote | none | press its keys; an IR Receiver sees its light |
+| IR Receiver | GND, VCC, DAT | `IRremote`; gets the NEC codes of the remote |
+| Relay Module | VCC, GND, IN, NO, COM, NC | switches a second circuit, for example with the 9V battery |
 
 ## Using the app
 
@@ -87,15 +98,19 @@ compiler where it can. Which functions and libraries there are depends on the bo
   (text → tokens), `parser.js` (tokens → tree), `gen.js`, `exprs.js` and `builtins.js` (tree → JavaScript);
   `libmeta.js` lists the libraries, constants and boards' own names, `memory.js` is what pointers and
   objects need while the sketch runs, and `compile.js` is the way in
+- `src/arduino/cpp/libtext.js` — the libraries that are C++ themselves: Keypad, SevSeg, Adafruit_NeoPixel, and
+  from `libs/` the real code of Adafruit_GFX, Adafruit_SSD1306 and IRremote (trimmed; licences at the top)
 - `src/arduino/runtime.js` — the virtual board: 16 MHz cycle clock, event queue, pins, PWM, tone,
-  interrupts, Serial, Wire, sleep; `src/arduino/rtos.js` — FreeRTOS for the ESP32;
+  interrupts, Serial, Wire, sleep; `src/arduino/rtos.js` — FreeRTOS for the ESP32; `src/arduino/ir.js` — the
+  timer with which IRremote listens to its pin;
   `src/arduino/libraries.js` — Servo, LiquidCrystal_I2C, DHT, Stepper, NewPing, EEPROM, Preferences, Ticker
 - `src/boards.js` — pins, voltages and names of both boards
 - `src/circuit/netlist.js` — wires + breadboard strips + plugged-in pins → electrical nets
 - `src/circuit/solver.js` — DC nodal solver (resistors, LEDs, sources, powered modules)
 - `src/sim/engine.js` — runs the virtual board each frame and re-solves the circuit whenever a pin
   changes; feeds voltages back to inputs; PWM brightness, buzzer frequency, warnings
-- `src/sim/devices.js` — timing-exact devices: servo, HC-SR04, LCD (PCF8574 + HD44780 over I2C), stepper
+- `src/sim/devices.js` — timing-exact devices: servo, HC-SR04, LCD (PCF8574 + HD44780 over I2C), stepper,
+  OLED (SSD1306 over I2C), NeoPixels, 7-segment displays, relay, IR remote and receiver
 - `src/parts/catalog.js` — every part's look, settings and electrical model; `src/parts/custom.js` — custom SVG parts
 - `src/editor/editor.js` — the canvas editor; `src/projects.js` — example projects
 - `src/ui/` — code editor (CodeMirror) and its tabs, dialogs and toasts, icons; `src/main.js` — app wiring
@@ -107,6 +122,6 @@ compiler where it can. Which functions and libraries there are depends on the bo
 npm test
 ```
 
-Checks the translator and the virtual board in a few seconds, without a browser: all lesson sketches, the
-language, error messages, memory, sketches that could hang the page, and that a shared sketch can't bring
-JavaScript of its own. It also runs the payment tests.
+Checks the translator and the virtual board in a few seconds, without a browser: the sketches of all lessons
+and examples, the language, error messages, memory, sketches that could hang the page, and that a shared
+sketch can't bring JavaScript of its own. It also runs the payment tests.
