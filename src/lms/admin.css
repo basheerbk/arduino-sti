@@ -56,8 +56,36 @@
 .price-form .problem.saved { color: #16803c; }
 .panel .check { margin: 0; padding: 0; border: 0; background: none; }
 
+/* Organisations (admin-orgs.js) */
+#org-list .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 12px 0; }
+#org-list .check { margin: 0 0 8px; }
+#org-list .count { width: 90px; margin: 0; text-align: left; }
+#org-list .course-fields small { display: block; margin-top: -6px; font-weight: 400; }
+#org-list .problem:empty { display: none; }
+#org-list td.buttons { white-space: nowrap; text-align: right; }
+#org-list td.buttons .btn { margin-left: 6px; }
+#org-list > .table { margin-bottom: 24px; }
+.new-logins:not(:empty) { margin: 0 0 24px; padding: 18px; border: 2px solid var(--amber); border-radius: 18px; background: #fffaf0; scroll-margin-top: 90px; }
+.new-logins h2 { margin: 0; font-size: 22px; }
+.new-logins .warn { margin: 4px 0 0; font-weight: 700; color: #8a5a00; }
+.new-logins .short { max-width: 420px; max-height: 320px; overflow-y: auto; }
+.new-logins code { font-size: 15px; color: var(--ink); }
+
+/* Login cards: on paper only. */
+.cards { display: none; }
+@media print {
+  .admin > :not(.cards) { display: none; }
+  .admin .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; }
+  .login-slip { break-inside: avoid; padding: 5mm; border: 1px dashed #888; border-radius: 3mm; font-size: 12pt; color: #000; }
+  .login-slip p { margin: 1.5mm 0 0; }
+  .login-slip code { font-size: 14pt; font-weight: 700; color: #000; }
+  .login-slip small { display: block; margin-top: 2mm; }
+}
+
 @media (max-width: 700px) {
   .admin .who small { display: none; }
-  .admin .tabs a { padding: 6px 12px; font-size: 14px; }
+  .admin .tabs a { padding: 6px 9px; font-size: 13px; }
+  /* An opened organisation fits the screen while its table scrolls sideways. */
+  #org-list tr.more > td > div { position: sticky; left: 0; width: calc(100vw - 100px); }
   .panel { padding: 16px; }
 }

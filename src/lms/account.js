@@ -1,16 +1,17 @@
 // Google sign-in and saved progress, through Supabase (config.js).
-import { SUPABASE_URL, SUPABASE_KEY, SETUP_KEY, TEACHER_KEY } from './config.js';
+import { SUPABASE_URL, SUPABASE_KEY, SETUP_KEY, TEACHER_KEY, SIMULATOR_KEY, ORG_KEY, ORG_MAIL } from './config.js';
 import { merge, toRows } from './sync.js';
 import { NOTICE } from './about.js';
 import { forget } from './top-bar.js';
 
 /** True only once the project says Google sign-in is on, so a half-finished setup locks nothing. */
 export let enabled = false;
-/** `ready` is true once a first name is on record. */
-export const account = { user: null, childName: '', about: {}, ready: false, teacher: false, paid: false, owned: new Set() };
+/** `ready` is true once a first name is on record. `org` is the open access of a member of an organisation:
+    { login, name, course, starts_on, ends_on }. `closed` is the same with the `state` that signed them out. */
+export const account = { user: null, childName: '', about: {}, ready: false, teacher: false, paid: false, owned: new Set(), org: null, closed: null };
 /** What the payment server says. Off until it has its keys and a price, and then nothing is locked.
-    `courses` is every shown course with its price in rupees (0 = free). */
-export const payments = { on: false, rupees: 0, test: false, courses: [] };
+    `courses` is every shown course with its price in rupees (0 = free). `asked` is true once it answered. */
+export const payments = { asked: false, on: false, rupees: 0, test: false, courses: [] };
 /** The course these lesson pages belong to. */
 export const COURSE = 'arduino';
 /** A course's price in rupees, or 0 when it is free or payments are off. */
@@ -19,6 +20,22 @@ export const price = (id = COURSE) => (payments.on ? payments.courses.find((c) =
 export const was = (id = COURSE) => (payments.on ? payments.courses.find((c) => c.id === id)?.was ?? null : null);
 /** What is written beside the price, such as 'incl. GST', or null. */
 export const priceNote = (id = COURSE) => (payments.on ? payments.courses.find((c) => c.id === id)?.note ?? null : null);
+/** Whether this person may use the whole simulator: bought the course, a teacher, a member of an
+    organisation, or the course is free. Null when it is not known, because the payment server did not answer. */
+export const simulator = () => account.paid || account.teacher || Boolean(account.org) || (payments.asked ? price() === 0 : null);
+/** Whether every lesson is open to them, not only the free one. */
+export const lessonsOpen = () => account.paid || account.teacher || Boolean(account.org?.course) || price() === 0;
+/** Leaves the answer on this device for gate.js. Not known counts as no: the lesson pages then ask again. */
+function markSimulator() {
+  localStorage.setItem(SIMULATOR_KEY, !simulator() ? '0' : lessonsOpen() ? '1' : 'practice');
+  // An organisation's access can end, or move to another device, so it is asked again every hour.
+  if (account.org) localStorage.setItem(ORG_KEY, JSON.stringify({ login: account.org.login, until: Date.now() + 3600000 }));
+  else localStorage.removeItem(ORG_KEY);
+}
+/** The login ID last used on this device, { login }, until someone logs out or uses Google. */
+export const orgHere = () => JSON.parse(localStorage.getItem(ORG_KEY));
+/** Forgets what gate.js reads about the person who was signed in. */
+const forgetMarks = () => [SETUP_KEY, TEACHER_KEY, SIMULATOR_KEY].forEach((k) => localStorage.removeItem(k));
 let db = null;
 
 const check = ({ data, error }) => {
@@ -35,12 +52,17 @@ export async function start(onData) {
   const { createClient } = await import('@supabase/supabase-js');
   // PKCE returns the sign-in code in the query string, leaving the #/lesson address alone.
   db = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { flowType: 'pkce' } });
-  Object.assign(payments, await pay({ action: 'info' }).catch(() => ({})));
+  const info = await pay({ action: 'info' }).catch(() => null);
+  if (info) Object.assign(payments, info, { asked: true });
   const { data } = await db.auth.getSession();
   account.user = data.session?.user ?? null;
+  if (account.user?.email?.endsWith(ORG_MAIL)) {
+    const org = await myOrg();
+    if (org.state === 'open') account.org = org;
+    else await endOrg(org);
+  } else if (!account.user && orgHere()) account.closed = { state: 'elsewhere' };
   if (!account.user) {
-    localStorage.removeItem(SETUP_KEY);
-    localStorage.removeItem(TEACHER_KEY);
+    forgetMarks();
     forget();
     return onData([]);
   }
@@ -57,9 +79,10 @@ export async function start(onData) {
   account.about = { type: profile?.learner_type ?? '', age: profile?.age ?? null, institution: profile?.institution ?? '', guardian: Boolean(profile?.guardian_ok) };
   account.teacher = Boolean(teacher);
   localStorage.setItem(TEACHER_KEY, teacher ? '1' : '0');
+  markSimulator();
   // Set up means all the required answers are in. Accounts made before the "about you" questions
-  // see the setup screen once more, with their name already filled in.
-  markReady(Boolean(profile?.child_name && profile.learner_type && profile.age));
+  // see the setup screen once more, with their name already filled in. Members only give a name.
+  markReady(Boolean(profile?.child_name && (account.org || (profile.learner_type && profile.age))));
   onData(rows);
 }
 
@@ -108,6 +131,7 @@ export async function buy(name, onChecking, course = COURSE) {
   if (!receipt) return null;
   account.owned.add(course);
   if (course === COURSE) account.paid = true;
+  markSimulator();
   return receipt;
 }
 
@@ -135,8 +159,45 @@ async function checkout(name, onChecking, course) {
   return { orderId: order.orderId, amount: order.amount, paymentId, ...(await confirmPaid()) };
 }
 
-export const signIn = () =>
-  db.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: `${location.origin}/learn.html` } });
+export const signIn = () => {
+  localStorage.removeItem(ORG_KEY); // no longer a login ID's device
+  return db.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: `${location.origin}/learn.html` } });
+};
+
+/** What the signed-in login ID gives, with its `state` (supabase/orgs.sql). */
+const myOrg = async () => check(await db.rpc('my_org'))[0] ?? { state: 'off' };
+/** Signs a login ID out on this device because it opens nothing now. Its progress stays, here and on the server. */
+async function endOrg(org) {
+  await db.auth.signOut({ scope: 'local' });
+  account.user = null;
+  account.closed = org;
+}
+
+/** Signs in with a login ID and password as typed: capitals, spaces and dashes do not matter. Resolves to
+    what it gives; if its `state` is not 'open' the person is signed out again. A whole class signing in
+    from one school shares one internet address, so when Supabase says "too many" it waits (`onWait`) and tries again. */
+export async function orgSignIn(id, word, key, onWait) {
+  const [, code, number] = /^([A-Z][A-Z0-9]{1,9})(\d{3})$/.exec(id.toUpperCase().replace(/[^A-Z0-9]/g, '')) ?? [];
+  if (!code) throw Object.assign(new Error('Not a login ID'), { code: 'invalid_credentials' });
+  const login = `${code}-${number}`;
+  const password = word.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/^(.{4})(.{4})$/, '$1-$2');
+  // Supabase lets about 30 in at once, then one every 2 seconds, so 100 people need a little over 2 minutes.
+  for (const giveUp = Date.now() + 240000; ; ) {
+    const { error } = await db.auth.signInWithPassword({ email: login.toLowerCase() + ORG_MAIL, password });
+    if (!error) break;
+    if (error.status !== 429 || Date.now() > giveUp) throw error;
+    onWait();
+    await wait(4000 + Math.random() * 8000); // not all at the same moment again
+  }
+  const org = await myOrg();
+  if (org.state !== 'open') {
+    await endOrg(org);
+    return org;
+  }
+  await db.auth.signOut({ scope: 'others' }); // one device at a time
+  if (orgHere()?.login !== login) localStorage.removeItem(key); // someone else's progress on a shared computer
+  return org;
+}
 
 /** Teachers sign in with the email and password their account was given in Supabase.
     Resolves false, and signs out again, if the account is not on the teacher list. */
@@ -156,7 +217,7 @@ export const teacherGoogle = () =>
 export async function leave() {
   await db.auth.signOut({ scope: 'local' });
   account.user = null;
-  localStorage.removeItem(TEACHER_KEY);
+  forgetMarks();
 }
 
 /** Signs out and forgets the progress on this computer, so the next person starts clean.
@@ -165,10 +226,11 @@ export async function leave() {
 export async function signOut(key, to) {
   if (!(await flush()) && !confirm('Your latest progress could not be saved. Check your internet connection.\n\nSign out anyway and lose it?')) return false;
   await db.auth.signOut();
+  localStorage.removeItem(db.auth.storageKey); // without internet Supabase would keep it here
   forget();
   localStorage.removeItem(key);
-  localStorage.removeItem(SETUP_KEY);
-  localStorage.removeItem(TEACHER_KEY);
+  localStorage.removeItem(ORG_KEY);
+  forgetMarks();
   if (to) location.replace(to);
   else location.reload();
   return true;
@@ -180,8 +242,9 @@ function markReady(ready) {
   else localStorage.removeItem(SETUP_KEY);
 }
 
-/** Saves the setup screen: the first name and the "about you" answers (institution may be empty). */
-export async function saveSetup({ name, type, age, institution, guardian }) {
+/** Saves the setup screen: the first name and the "about you" answers (institution may be empty).
+    Members of an organisation give only the name. */
+export async function saveSetup({ name, type = null, age = null, institution = '', guardian = false }) {
   check(
     await db.from('profiles').upsert({
       user_id: account.user.id,
@@ -259,8 +322,7 @@ export async function deleteAccount(key) {
   for (const k of Object.keys(localStorage)) if (k.startsWith('sb-')) localStorage.removeItem(k);
   forget();
   localStorage.removeItem(key);
-  localStorage.removeItem(SETUP_KEY);
-  localStorage.removeItem(TEACHER_KEY);
+  forgetMarks();
 }
 
 export { merge };

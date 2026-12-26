@@ -85,7 +85,7 @@ export async function launch({ width = 1920, height = 1080, PageClass = BrowserP
   await page.send('Runtime.enable');
   // The simulator asks for sign-in; these scripts only need the screen, so give them stand-in marks
   // (a teacher's, so Teaching mode opens too).
-  await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.getItem('sb-gmuacowremmxuhagoogu-auth-token') ?? localStorage.setItem('sb-gmuacowremmxuhagoogu-auth-token', '{}'); localStorage.setItem('uno-setup-done', '1'); localStorage.setItem('uno-teacher', '1')` });
+  await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.getItem('sb-gmuacowremmxuhagoogu-auth-token') ?? localStorage.setItem('sb-gmuacowremmxuhagoogu-auth-token', '{}'); localStorage.setItem('uno-setup-done', '1'); localStorage.setItem('uno-teacher', '1'); localStorage.setItem('uno-simulator', '1')` });
   await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
   const close = async () => {
     // Killing the launcher process can leave Edge running on Windows, so ask the browser to quit.

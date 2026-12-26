@@ -17,4 +17,7 @@ const name = (list) => (key) => list.find(([k]) => k === key)?.[1] ?? '';
 export const typeName = name(TYPES);
 
 /** The version of the privacy notice the setup screen agrees to (auth-pages.js privacyPage). */
-export const NOTICE = '2026-12-22';
+export const NOTICE = '2026-12-26';
+
+/** '2027-12-25' as '25 December 2027'. */
+export const longDay = (day) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });

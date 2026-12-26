@@ -9,14 +9,17 @@ import { buildGuides, codeChange } from './guide.js';
 import { fillIn, followGuide, snapshot } from './fill.js';
 import { slideView } from './slides.js';
 import { LAST_TAUGHT_KEY } from '../lms/config.js';
+import { trial, own } from '../lms/gate.js';
 import './lesson.css';
 
 const query = new URLSearchParams(location.search);
 export const lessonId = LESSONS[query.get('class')] ? query.get('class') : null;
 export const teaching = !!lessonId && query.has('teach');
+/** What the free lesson has to try without the course. Its own circuit is only the board. */
+export const TRIAL_PARTS = ['wire', 'breadboard', 'led', 'resistor', 'uno'];
 
 // Teaching a class keeps its own place, apart from the learner's progress.
-const PROGRESS_KEY = teaching ? 'uno-sim-teaching' : 'uno-sim-progress';
+const PROGRESS_KEY = own(teaching ? 'uno-sim-teaching' : 'uno-sim-progress');
 
 function readProgress() {
   try {
@@ -112,7 +115,7 @@ export async function startLesson(app) {
 
   // Show only the parts this class uses, so a beginner doesn't have to hunt for them.
   // "All parts" (or a search) brings back the rest.
-  const used = new Set(['wire', ...lesson.circuit().parts.map((p) => p.type)]);
+  const used = new Set(['wire', ...lesson.circuit().parts.map((p) => p.type), ...(trial ? TRIAL_PARTS : [])]);
   for (const section of document.querySelectorAll('.pal-group')) {
     for (const item of section.querySelectorAll('.pal-item')) item.classList.toggle('extra', !used.has(item.dataset.type));
     section.classList.toggle('extra', !section.querySelector('.pal-item:not(.extra)'));
@@ -228,7 +231,7 @@ export async function startLesson(app) {
   const tabs = h('div', 'lesson-tabs');
   const exit = h('button', 'lesson-exit', '✕');
   exit.title = 'Leave the lesson';
-  exit.onclick = () => (location.href = `${location.pathname}?start`);
+  exit.onclick = () => (location.href = trial ? `/learn.html#/${lessonId}` : `${location.pathname}?start`);
   panel.append(h('div', 'lesson-head', h('div', null, h('span', 'num', `Class ${lesson.number}`), h('h2', null, lesson.title)), exit), tabs, body);
 
   function remember(done = false) {

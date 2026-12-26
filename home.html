@@ -47,9 +47,9 @@
           <p class="sub" data-ml="Circuit, coding, smart ഉപകരണങ്ങൾ എന്നിവ മലയാളത്തിൽ ചെയ്തുനോക്കി പഠിക്കാം. ഏതു പ്രായക്കാർക്കും തുടക്കം മുതൽ പഠിക്കാവുന്ന courses. എല്ലാ project-ഉം browser-ലെ simulator-ൽ തന്നെ ഉണ്ടാക്കാം. Board വാങ്ങേണ്ട, ഒന്നും install ചെയ്യേണ്ട.">Practical courses in Malayalam on circuits, coding and smart devices, for beginners of any age. Build every project in a simulator that runs in your browser. No board to buy, nothing to install.</p>
           <div class="actions">
             <a class="btn accent" href="#courses" data-ml="Courses കാണാം →">Browse courses →</a>
-            <a class="btn ghost" href="/?practice" data-ml="Simulator തുറക്കാം">Open the simulator</a>
+            <a class="btn ghost" href="/learn.html#/c01" data-ml="Lesson 1 സൗജന്യമായി പഠിക്കാം">Try Lesson 1 free</a>
           </div>
-          <p class="small" data-ml="Lessons-ഉം simulator-ഉം ഉപയോഗിക്കാൻ Google account വഴി sign in ചെയ്യൂ.">Sign in with Google to open the lessons and the simulator.</p>
+          <p class="small" data-ml="Lesson 1 സൗജന്യമാണ്. Google account വഴി sign in ചെയ്ത് തുടങ്ങാം.">Lesson 1 is free. Sign in with Google to start.</p>
         </div>
         <div class="art">
           <img src="/brand/art/student.webp" width="1168" height="880" alt="A smiling student building an LED circuit with an Arduino board (picture made with AI)" />
@@ -95,7 +95,7 @@
           <video id="demo" width="1280" height="760" poster="/brand/simulator.jpg" data-src="/brand/simulator.mp4" muted loop playsinline preload="none" aria-label="Screen recording of the simulator, without sound: a pedestrian crossing is built from lights, a button and a buzzer, the code is written, and pressing the button changes the lights"></video>
           <button id="demoToggle" type="button" aria-label="Play the recording">▶</button>
         </figure>
-        <p class="mid"><a class="btn" href="/?practice" data-ml="Simulator തുറക്കാം">Open the simulator</a></p>
+        <p class="mid"><a class="btn" id="openSimulator" href="/?class=c01" data-ml="Simulator സൗജന്യമായി പരീക്ഷിക്കാം">Try the simulator free</a></p>
       </div>
     </section>
 
@@ -133,7 +133,7 @@
         <details><summary data-ml="IoT പഠിപ്പിക്കുന്നുണ്ടോ?">Do you teach IoT?</summary><p data-ml="അതിന്റെ അടിസ്ഥാനം ഈ course-ൽ ഉണ്ട്: sensor-ൽ നിന്ന് വിവരം എടുക്കുക, code ഉപയോഗിച്ച് തീരുമാനിക്കുക, ഉപകരണങ്ങൾ നിയന്ത്രിക്കുക. Wi-Fi, cloud എന്നിവയുമായി ബന്ധിപ്പിക്കുന്നത് ESP32 course-ലാണ്. അത് ഉടൻ വരും.">We teach the foundation: reading sensors, making decisions in code and controlling devices. Connecting to Wi-Fi and the cloud is part of the ESP32 course, which is coming soon.</p></details>
         <details><summary data-ml="ശരിക്കുള്ള board വേണോ?">Do I need a real board?</summary><p data-ml="വേണ്ട. Lessons-ലെ എല്ലാ circuit-ഉം simulator-ൽ പ്രവർത്തിക്കും. കയ്യിൽ board ഉണ്ടെങ്കിൽ അതേ circuit-ഉം code-ഉം അതിലും ഉപയോഗിക്കാം.">No. Every circuit in the lessons runs in the simulator. If you own a board, the same circuits and code are a good starting point for it.</p></details>
         <details><summary data-ml="എന്തെങ്കിലും install ചെയ്യണോ?">Do I need to install anything?</summary><p data-ml="വേണ്ട. എല്ലാം browser-ൽ തന്നെ പ്രവർത്തിക്കും.">No. Everything runs in your web browser.</p></details>
-        <details><summary data-ml="Account വേണോ?">Do I need an account?</summary><p data-ml="വേണം. Google account വഴി sign in ചെയ്താൽ lessons-ഉം simulator-ഉം തുറക്കും. ഏത് device-ൽ തുറന്നാലും നിർത്തിയിടത്തുനിന്ന് തുടരാം. <a href='/learn.html#/privacy'>Privacy notice</a>">Yes. The lessons and the simulator open after you sign in with Google, and your progress is saved on any device. <a href="/learn.html#/privacy">Privacy notice</a></p></details>
+        <details><summary data-ml="Account വേണോ?">Do I need an account?</summary><p data-ml="വേണം. Google account വഴി sign in ചെയ്ത് തുടങ്ങാം. Lesson 1 സൗജന്യമാണ്. Course വാങ്ങിയാൽ എല്ലാ lessons-ഉം simulator-ന്റെ എല്ലാ ഭാഗങ്ങളും ഉപയോഗിക്കാം. ഏത് device-ൽ തുറന്നാലും നിർത്തിയിടത്തുനിന്ന് തുടരാം. <a href='/learn.html#/privacy'>Privacy notice</a>">Yes. Sign in with Google to start. Lesson 1 is free, and the course opens every lesson and the full simulator. Your progress is saved on any device. <a href="/learn.html#/privacy">Privacy notice</a></p></details>
         <details><summary data-ml="ഏത് ഭാഷയിലാണ് ക്ലാസ്?">Which language is it taught in?</summary><p data-ml="മലയാളത്തിൽ. Notes, code, handout എന്നിവ ലളിതമായ ഇംഗ്ലീഷിലാണ്.">Malayalam. The notes, code and handouts are written in simple English.</p></details>
         <details><summary data-ml="Certificate കിട്ടുമോ?">Will I get a certificate?</summary><p data-ml="ഇപ്പോൾ ഇല്ല.">Not at the moment.</p></details>
         <details><summary data-ml="Phone-ൽ പഠിക്കാമോ?">Does it work on a phone?</summary><p data-ml="പഠിക്കാം. പക്ഷേ circuit ഉണ്ടാക്കാൻ കമ്പ്യൂട്ടറാണ് കൂടുതൽ എളുപ്പം.">You can learn on a phone. A computer is more comfortable for wiring circuits.</p></details>

@@ -197,7 +197,7 @@ try {
     page.send('Fetch.fulfillRequest', { requestId: msg.params.requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Access-Control-Allow-Origin', value: '*' }], body: Buffer.from('{"external":{"google":false}}').toString('base64') });
   });
   await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.clear(); localStorage.setItem('uno-sim-welcome-v1','1');
-    ${project ? `localStorage.setItem('sb-${project}-auth-token', '{}'); localStorage.setItem('uno-setup-done', '1'); localStorage.setItem('uno-teacher', '0');` : ''}` });
+    ${project ? `localStorage.setItem('sb-${project}-auth-token', '{}'); localStorage.setItem('uno-setup-done', '1'); localStorage.setItem('uno-teacher', '0'); localStorage.setItem('uno-simulator', '1');` : ''}` });
   mkdirSync('handouts', { recursive: true });
   for (const id of wanted) {
     await page.goto(new URL('simulator.html', APP) + '?handout=' + id);

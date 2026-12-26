@@ -3,7 +3,7 @@ import { h } from '../ui/dialogs.js';
 import * as cloud from './account.js';
 import { next } from './auth-pages.js';
 import { LOW_DATA_KEY } from './config.js';
-import { typeName } from './about.js';
+import { typeName, longDay } from './about.js';
 
 const link = (cls, href, ...kids) => Object.assign(h('a', cls, ...kids), { href });
 
@@ -98,7 +98,7 @@ function deleteBox(progressKey) {
 
 /** `done` and `total` count lessons; `up` is the next lesson to open. */
 export function profilePage(app, { done, total, up, progressKey }) {
-  const { user, childName, teacher, about } = cloud.account;
+  const { user, childName, teacher, about, org } = cloud.account;
   const meta = user.user_metadata ?? {};
   const since = new Date(user.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
   const edit = link('btn ghost', '#/welcome', 'Edit');
@@ -118,7 +118,7 @@ export function profilePage(app, { done, total, up, progressKey }) {
         'div',
         'panel who-card',
         avatar(childName || meta.full_name, meta.avatar_url ?? meta.picture),
-        h('div', null, h('b', null, childName || meta.full_name || 'Learner'), h('p', 'muted', user.email ?? ''), h('p', 'muted', `Member since ${since}`)),
+        h('div', null, h('b', null, childName || meta.full_name || 'Learner'), h('p', 'muted', org?.login ?? user.email ?? ''), h('p', 'muted', `Member since ${since}`)),
         Object.assign(h('button', 'btn danger log-out'), { type: 'button', textContent: 'Log out', onclick: () => cloud.signOut(progressKey, '/') }),
       ),
       h(
@@ -133,10 +133,10 @@ export function profilePage(app, { done, total, up, progressKey }) {
         'div',
         'panel',
         h('h2', null, 'Your details'),
-        row('First name', childName || 'Not set', edit),
-        row('I am a', typeName(about.type) || 'Not set'),
-        row('Age', about.age ? String(about.age) : 'Not set'),
-        row('School, college or workplace', about.institution || 'Not given'),
+        row(org ? 'First name or nickname' : 'First name', childName || 'Not set', edit),
+        ...(org
+          ? [row('Access from', org.name), row('Includes', org.course ? 'All lessons and the simulator' : 'The simulator and Lesson 1'), row('Works until', longDay(org.ends_on))]
+          : [row('I am a', typeName(about.type) || 'Not set'), row('Age', about.age ? String(about.age) : 'Not set'), row('School, college or workplace', about.institution || 'Not given')]),
         row('Language', 'Lessons are taught in Malayalam. Notes and code are in simple English.'),
       ),
       h(
@@ -147,7 +147,7 @@ export function profilePage(app, { done, total, up, progressKey }) {
         row('Privacy notice', 'What we keep and who can see it.', link('btn ghost', '#/privacy', 'Read')),
       ),
       h('div', 'panel', h('h2', null, 'Send feedback'), h('p', 'muted', 'Tell us what you like or what we can make better.'), feedbackBox()),
-      teacher ? null : h('div', 'panel danger-zone', h('h2', null, 'Delete account'), h('p', 'muted', 'Remove your account and everything saved with it.'), deleteBox(progressKey)),
+      teacher || org ? null : h('div', 'panel danger-zone', h('h2', null, 'Delete account'), h('p', 'muted', 'Remove your account and everything saved with it.'), deleteBox(progressKey)),
     ),
   );
 }

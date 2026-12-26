@@ -1,5 +1,5 @@
 // The admin page: the front page of admin.makershop.in (admin/index.html).
-// First the login, with Google or with an email and password given out in Supabase; then learners, payments and course prices.
+// First the login, with Google or with an email and password given out in Supabase; then learners, payments, organisations and course prices.
 // Everything is read through the admin_ functions in supabase/admin.sql, which refuse anyone not in
 // public.admins, so the page itself holds no secret and shows nothing to other accounts.
 import { createClient } from '@supabase/supabase-js';
@@ -7,6 +7,7 @@ import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { h } from '../ui/dialogs.js';
 import { lessons } from './site.js';
 import { typeName } from './about.js';
+import { organisations } from './admin-orgs.js';
 
 // An internal tool: it opens only at admin.makershop.in (and on this computer while building).
 if (!/^(admin\.makershop\.in|localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) location.replace('https://admin.makershop.in/');
@@ -18,6 +19,13 @@ const $ = (id) => document.getElementById(id);
 const rpc = async (name, args) => {
   const { data, error } = await db.rpc(name, args);
   if (error) throw error;
+  return data;
+};
+
+/** Asks the server function that makes logins (supabase/functions/orgs). */
+const invoke = async (body) => {
+  const { data, error } = await db.functions.invoke('orgs', { body });
+  if (error) throw new Error((await error.context?.json?.().catch(() => null))?.error ?? 'Could not reach the server. Check your internet connection and try again.');
   return data;
 };
 
@@ -248,7 +256,7 @@ function courseForm(c) {
 // ---------------------------------------------------------------- Sections
 
 function route() {
-  const id = ['learners', 'payments', 'courses'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'learners';
+  const id = ['learners', 'payments', 'organisations', 'courses'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'learners';
   for (const s of document.querySelectorAll('.panel')) s.hidden = s.id !== id;
   for (const a of document.querySelectorAll('.tabs a')) a.toggleAttribute('aria-current', a.hash === `#${id}`);
 }
@@ -265,6 +273,7 @@ async function showDesk(user) {
   route();
   $('desk').hidden = false;
   $('learner-list').replaceChildren(h('p', 'muted empty', 'Loading…'));
+  organisations($('org-list'), { rpc, invoke, table, tag, ago }).catch((err) => $('org-list').replaceChildren(h('p', 'problem', `Could not load: ${err.message}`)));
   try {
     const [p, pay, courses] = await Promise.all([rpc('admin_learners'), rpc('admin_purchases'), rpc('admin_courses')]);
     people = p;

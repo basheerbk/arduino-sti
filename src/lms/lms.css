@@ -225,6 +225,7 @@ th, td { padding: 10px 8px; text-align: left; border-bottom: 1px solid var(--lin
 /* Cart: the course, the total, and the popup once paid. */
 .cart { max-width: 860px; margin: 20px auto; }
 .cart h2 { margin: 0 0 6px; font-size: 19px; }
+.cart > p > a { color: var(--teal); font-weight: 600; }
 .cart-cols { display: grid; grid-template-columns: 1.4fr 1fr; gap: 14px; align-items: start; margin-bottom: 16px; }
 .cart-item { display: grid; grid-template-columns: 150px 1fr; gap: 18px; align-items: start; }
 .cart-item img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 12px; }
@@ -235,7 +236,7 @@ th, td { padding: 10px 8px; text-align: left; border-bottom: 1px solid var(--lin
 .cart-sum .total { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 22px; font-weight: 800; }
 .cart-sum .fine { font-size: 14px; }
 .cart-sum .btn { width: 100%; margin: 6px 0 10px; }
-.cart-sum .link { padding: 6px 0; border: 0; background: none; color: var(--teal); font: inherit; font-weight: 600; cursor: pointer; }
+.cart-sum .link, .setup .link { padding: 6px 0; border: 0; background: none; color: var(--teal); font: inherit; font-weight: 600; cursor: pointer; }
 .pay-status:empty { display: none; }
 .buy-steps { display: flex; gap: 8px 22px; margin: 0 0 18px; padding: 0; list-style: none; color: var(--soft); font-weight: 600; font-size: 15px; }
 .buy-steps li { display: flex; align-items: center; gap: 8px; }
@@ -264,6 +265,9 @@ th, td { padding: 10px 8px; text-align: left; border-bottom: 1px solid var(--lin
 .setup p a { color: var(--teal); font-weight: 600; }
 .setup select.field { width: 100%; }
 .setup .field.age { max-width: 120px; }
+.setup .check { display: flex; gap: 10px; align-items: center; margin: 10px 0 14px; padding: 0; border: 0; background: none; font-weight: 400; }
+.setup .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0; }
+.org-line a { color: var(--teal); font-weight: 600; }
 .setup .guardian { display: flex; gap: 10px; align-items: flex-start; margin: 6px 0 0; padding: 12px 14px; border: 1px solid #f1d39a; border-radius: 12px; background: #fff8e9; font-weight: 600; }
 .setup .guardian[hidden] { display: none; }
 .setup .guardian input { margin-top: 3px; }

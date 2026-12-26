@@ -9,17 +9,17 @@ import { fileTabs, cleanFiles } from './ui/file-tabs.js';
 import { createCodeEditor } from './ui/code-editor.js';
 import { h, modal, confirmBox, toast, encodeProject, decodeProject } from './ui/dialogs.js';
 import { icon, renderIcons } from './ui/icons.js';
-import { lessonId, startLesson, chooseMode, teaching } from './course/lesson.js';
+import { lessonId, startLesson, chooseMode, teaching, TRIAL_PARTS } from './course/lesson.js';
 import { LESSONS } from './course/lessons.js';
 import { me, accountMenu } from './lms/top-bar.js';
-import { isTeacher } from './lms/gate.js';
+import { isTeacher, trial, simulatorPage, leaving, own } from './lms/gate.js';
 
 // The tab's own title; the page's <title> keeps the site's name for sharing apps (see simulator.html).
 document.title = 'Simulator · MakerShop';
 
 const $ = (id) => document.getElementById(id);
 // A lesson keeps its own saved work, so it never overwrites the free-practice project; so does teaching it.
-const STORAGE_KEY = lessonId ? `uno-sim-${teaching ? 'teach' : 'lesson'}-${lessonId}` : 'uno-sim-project-v2';
+const STORAGE_KEY = own(lessonId ? `uno-sim-${teaching ? 'teach' : 'lesson'}-${lessonId}` : 'uno-sim-project-v2');
 const LAYOUT_KEY = 'uno-sim-layout';
 const WELCOME_KEY = 'uno-sim-welcome-v1';
 const SKIP_START_KEY = 'uno-sim-skip-start'; // set by scripts that need the bare simulator
@@ -148,6 +148,30 @@ $('problemsBadge').addEventListener('click', () => {
 
 let wireTool = false;
 
+/** In the free lesson: something that comes with the course was pressed. */
+function offerCourse() {
+  const later = h('button', 'btn', 'Not now');
+  const see = h('button', 'btn primary', 'See the course');
+  const m = modal(
+    [
+      h('p', 'confirm-text', 'Lesson 1 is free, with an LED, a resistor, a breadboard and wires to try. The full course opens every part, all the examples and circuits of your own.'),
+      h('div', 'modal-actions', later, see),
+    ],
+    { title: 'This comes with the course', className: 'small' },
+  );
+  later.onclick = () => m.close();
+  see.onclick = () => (location.href = simulatorPage(`/?class=${lessonId}`));
+}
+if (trial) {
+  // Before the buttons' own actions, which are never reached.
+  for (const id of ['examplesBtn', 'newProject', 'openProject']) {
+    $(id).addEventListener('click', (e) => {
+      e.stopImmediatePropagation();
+      offerCourse();
+    }, true);
+  }
+}
+
 function buildPalette() {
   const pal = $('palette');
   for (const group of PALETTE) {
@@ -177,7 +201,13 @@ function buildPalette() {
         const el = createPartElement(type, { ...def.defaults });
         thumb.append(el);
         fitInto(el, thumb);
-        item.draggable = true;
+        const locked = trial && !TRIAL_PARTS.includes(type);
+        item.draggable = !locked;
+        if (locked) {
+          item.classList.add('needs-course');
+          item.title = `${def.label} comes with the course`;
+          item.insertAdjacentHTML('afterbegin', icon('lock', 14));
+        }
         item.addEventListener('dragstart', (e) => {
           if (engine) {
             e.preventDefault();
@@ -186,6 +216,7 @@ function buildPalette() {
           e.dataTransfer.setData('text/part-type', type);
         });
         item.addEventListener('click', () => {
+          if (locked) return offerCourse();
           if (engine) return toast('Stop the simulation to change the circuit');
           const c = editor.viewCenter();
           const n = editor.project.parts.length % 5;
@@ -564,7 +595,7 @@ $('shareProject').addEventListener('click', async () => {
   copy.onclick = doCopy;
   modal(
     [
-      h('p', 'confirm-text', 'Anyone with this link gets a copy of your circuit and code. The project lives inside the link itself — nothing is uploaded.'),
+      h('p', 'confirm-text', 'Anyone who can use the full simulator gets a copy of your circuit and code from this link. The project lives inside the link itself — nothing is uploaded.'),
       h('div', 'share-row', input, copy),
     ],
     { title: 'Share project', className: 'small' },
@@ -1142,6 +1173,6 @@ async function boot() {
     },
   });
 }
-boot();
+if (!leaving) boot();
 
 window.sim = { editor, code, get engine() { return engine; }, start, stop, loadProject }; // for debugging and scripted screenshots

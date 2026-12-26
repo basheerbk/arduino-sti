@@ -3,6 +3,7 @@ import { h } from '../ui/dialogs.js';
 import { COURSES } from './courses.js';
 import { setUpHeader } from './site.js';
 import { offer } from './offer.js';
+import { SIMULATOR_KEY } from './config.js';
 
 // Circuits shared before the simulator had its own address (/#p=...) open there, and /home.html shows as /.
 // These ran inline in home.html; the site's Content-Security-Policy allows no inline scripts.
@@ -29,6 +30,11 @@ document.getElementById('courseList').append(
     );
   }),
 );
+
+// The button offers the free lesson; people who have the whole simulator go straight to it.
+if (['1', 'practice'].includes(localStorage.getItem(SIMULATOR_KEY))) {
+  Object.assign(document.getElementById('openSimulator'), { href: '/?practice', textContent: say('Open the simulator', 'Simulator തുറക്കാം') });
+}
 
 // The simulator recording: fetched when it comes near, and playing only while it can be seen.
 const demo = document.getElementById('demo');

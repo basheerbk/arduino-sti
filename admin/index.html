@@ -34,6 +34,7 @@
         <nav class="tabs" aria-label="Sections">
           <a href="#learners">Learners</a>
           <a href="#payments">Payments</a>
+          <a href="#organisations">Organisations</a>
           <a href="#courses">Courses</a>
         </nav>
         <span class="who"><small id="me"></small><button class="btn ghost small" id="logout">Log out</button></span>
@@ -53,6 +54,11 @@
             <label class="check"><input type="checkbox" id="unpaid" /> Show unfinished checkouts</label>
           </div>
           <div class="table" id="payment-list"></div>
+        </section>
+        <section id="organisations" class="panel" hidden>
+          <div class="panel-head"><h1>Organisations</h1></div>
+          <p class="muted">Schools and companies whose people sign in at makershop.in/org with a login ID you give them.</p>
+          <div id="org-list"></div>
         </section>
         <section id="courses" class="panel" hidden>
           <div class="panel-head"><h1>Courses</h1></div>

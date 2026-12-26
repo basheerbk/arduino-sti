@@ -3,6 +3,7 @@ import { h } from '../ui/dialogs.js';
 import * as cloud from './account.js';
 import { COURSES } from './courses.js';
 import { BRAND } from './brand.js';
+import { FREE_LESSON } from './config.js';
 import { TYPES, ADULT } from './about.js';
 
 const a = (className, href, text) => Object.assign(h('a', className, text), { href });
@@ -10,7 +11,7 @@ const a = (className, href, text) => Object.assign(h('a', className, text), { hr
 /** Where to go once signed in and set up: the lesson that asked, or the course page. */
 export const next = {
   remember: (hash) => sessionStorage.setItem('after-login', hash),
-  wantsSimulator: () => sessionStorage.getItem('after-login')?.startsWith('/') ?? false,
+  peek: () => sessionStorage.getItem('after-login') ?? '',
   take() {
     const hash = sessionStorage.getItem('after-login') || '#/';
     sessionStorage.removeItem('after-login');
@@ -18,7 +19,7 @@ export const next = {
   },
 };
 
-/** Carries on to where the visitor was heading: a lesson here, or the simulator page. */
+/** Carries on to where the visitor was heading: a page here, or the free lesson in the simulator. */
 export function goOn() {
   const to = next.take();
   if (to.startsWith('/') && !to.startsWith('//')) location.assign(to);
@@ -28,6 +29,8 @@ export function goOn() {
 /** One way in for new and returning people. Anyone new is asked to set up straight afterwards. */
 export function authPage(app, lesson) {
   const go = h('button', 'btn google', h('i', null, 'G'), 'Continue with Google');
+  const org = a('', '#/org', 'Use your login ID ›');
+  org.onclick = () => lesson && next.remember(`#/${lesson.id}`);
   go.onclick = () => {
     if (lesson) next.remember(`#/${lesson.id}`);
     cloud.signIn();
@@ -51,10 +54,11 @@ export function authPage(app, lesson) {
         'div',
         'auth-form',
         h('h1', null, 'Sign in to continue'),
-        h('p', 'lead', lesson ? `Lesson ${lesson.number} is waiting: ${lesson.headline}.` : next.wantsSimulator() ? 'Your workbench is ready. Sign in to open the simulator.' : 'New or returning, use the same button.'),
+        h('p', 'lead', lesson ? `Lesson ${lesson.number} is waiting: ${lesson.headline}.` : next.peek().startsWith('/') ? 'Lesson 1 is free. Sign in to build it in the simulator.' : next.peek().startsWith('#/simulator') ? 'Sign in to go on to the simulator.' : 'New or returning, use the same button.'),
         problem ? h('p', 'problem', `Sign-in did not finish: ${problem}`) : null,
         go,
         h('p', 'muted', 'First time? You will set up your account next.'),
+        h('p', 'org-line', 'Got an ID and password from your school or company? ', org),
         a('back', '/home.html', '‹ Back to home'),
       ),
     ),
@@ -63,7 +67,7 @@ export function authPage(app, lesson) {
 
 /** Account setup after the first sign-in, and the place to change the answers later. */
 export function welcomePage(app, done) {
-  const { childName, ready, about } = cloud.account;
+  const { childName, ready, about, org } = cloud.account;
   // The first time, the first name from Google is filled in ("joseph thomas" gives "Joseph").
   const meta = cloud.account.user.user_metadata ?? {};
   const google = (meta.given_name || meta.full_name || meta.name || '').trim().split(/\s+/)[0] ?? '';
@@ -82,13 +86,10 @@ export function welcomePage(app, done) {
     'form',
     'panel setup',
     h('h1', null, ready ? 'Your details' : 'Set up your account'),
-    h('p', 'muted', cloud.account.user.email ?? ''),
-    h('label', 'heading', 'First name', name),
+    h('p', 'muted', org ? `${org.login} · ${org.name}` : cloud.account.user.email ?? ''),
+    h('label', 'heading', org ? 'First name or nickname' : 'First name', name),
     h('p', 'muted', 'A teacher sees it next to the lessons you finish.'),
-    h('label', 'heading', 'I am a', type),
-    h('label', 'heading', 'Age', age),
-    guardianBox,
-    h('label', 'heading', 'School, college or workplace ', h('small', 'muted', '(optional)'), place),
+    ...(org ? [] : [h('label', 'heading', 'I am a', type), h('label', 'heading', 'Age', age), guardianBox, h('label', 'heading', 'School, college or workplace ', h('small', 'muted', '(optional)'), place)]),
     h('p', 'muted', 'Saving means you agree to the ', notice, '.'),
     save,
     error,
@@ -104,7 +105,8 @@ export function welcomePage(app, done) {
     if (minor() && !guardian.checked) return (error.textContent = 'Under 18: please ask a parent or guardian, then tick the box.');
     save.disabled = true;
     try {
-      await cloud.saveSetup({ name: name.value.trim(), type: type.value, age: Number(age.value), institution: place.value.trim(), guardian: minor() && guardian.checked });
+      if (org) await cloud.saveSetup({ name: name.value.trim() });
+      else await cloud.saveSetup({ name: name.value.trim(), type: type.value, age: Number(age.value), institution: place.value.trim(), guardian: minor() && guardian.checked });
       done();
       goOn();
     } catch (err) {
@@ -127,9 +129,10 @@ function buySteps(at) {
   }));
 }
 
-/** The cart: from Enroll now, or from a lesson that has not been bought. Signing in comes only on paying.
+/** The cart: from Enroll now, or from a lesson or the simulator before buying. Signing in comes only on
+    paying. `lesson` is the one that was opened, `simulator` the address if it was opened there.
     `bought(receipt)` is called once the server has confirmed the money. */
-export function cartPage(app, lesson, bought) {
+export function cartPage(app, { lesson, simulator }, bought) {
   const { test } = cloud.payments;
   const course = COURSES.find((c) => c.id === cloud.COURSE);
   const rupees = cloud.price();
@@ -145,9 +148,9 @@ export function cartPage(app, lesson, bought) {
   const steps = h('div', null, buySteps(0));
   const at = (i) => steps.replaceChildren(buySteps(i));
   const signInFirst = () => {
-    next.remember(lesson ? `#/${lesson.id}` : '#/enroll');
+    next.remember(simulator ? location.hash : lesson ? `#/${lesson.id}` : '#/enroll');
     if (signedIn) location.hash = '#/welcome';
-    else authPage(app, lesson);
+    else authPage(app, simulator ? null : lesson);
   };
   const already = h('button', 'link', 'Already enrolled? Sign in');
   already.onclick = signInFirst;
@@ -174,6 +177,9 @@ export function cartPage(app, lesson, bought) {
   };
   const row = (cls, name, value) => h('p', cls, h('span', null, name), h('span', null, value));
   const picture = Object.assign(h('img'), { src: course.picture, alt: '' });
+  const why = lesson
+    ? `Lesson ${lesson.number}, ${lesson.headline}, is part of the full course.`
+    : simulator && (simulator.includes('#p=') ? 'This shared circuit opens in the full simulator, which comes with the course.' : 'The full simulator comes with the course: every part, all the examples and circuits of your own.');
   app.className = '';
   app.replaceChildren(
     h(
@@ -181,7 +187,8 @@ export function cartPage(app, lesson, bought) {
       'cart',
       steps,
       h('h1', null, 'Your cart'),
-      lesson ? h('p', 'lead', `Lesson ${lesson.number}, ${lesson.headline}, is part of the full course.`) : null,
+      why ? h('p', 'lead', why) : null,
+      simulator && simulator !== `/?class=${FREE_LESSON}` ? h('p', null, 'Not sure yet? ', a('', `/?class=${FREE_LESSON}`, 'Try Lesson 1 in the simulator, free ›')) : null,
       h(
         'div',
         'cart-cols',
@@ -189,7 +196,7 @@ export function cartPage(app, lesson, bought) {
           'div',
           'panel cart-item',
           picture,
-          h('div', null, h('h2', null, course.title), h('p', 'muted', course.facts.join(' · ')), h('ul', null, h('li', null, 'All lessons, handouts and quizzes'), h('li', null, 'Pay once and keep it'), h('li', null, 'Learn on any device you sign in on'))),
+          h('div', null, h('h2', null, course.title), h('p', 'muted', course.facts.join(' · ')), h('ul', null, h('li', null, 'All lessons, handouts and quizzes'), h('li', null, 'The full simulator, with every part'), h('li', null, 'Pay once and keep it'), h('li', null, 'Learn on any device you sign in on'))),
         ),
         h(
           'div',
@@ -211,17 +218,19 @@ export function cartPage(app, lesson, bought) {
   );
 }
 
-/** The popup after paying, over the page the buyer lands on. `lesson` is where they start. */
-export function paidPopup(receipt, lesson, here) {
+/** The popup after paying, over the page the buyer lands on. `go` is [text, address] of where they start,
+    a lesson here or the simulator. `here` is true when the page behind it is already the list of lessons. */
+export function paidPopup(receipt, [text, address], here) {
   const course = COURSES.find((c) => c.id === cloud.COURSE);
   const fresh = Boolean(receipt.paymentId);
   const line = (name, value) => h('p', null, h('span', null, name), h('b', null, value));
   const box = h('dialog', 'paid');
-  const go = h('button', 'btn accent', `Start Lesson ${lesson.number} →`);
+  const go = h('button', 'btn accent', text);
   const stay = h('button', 'btn ghost', 'See all lessons');
   go.onclick = () => {
     box.close();
-    location.hash = `#/${lesson.id}`;
+    if (address.startsWith('#')) location.hash = address;
+    else location.assign(address);
   };
   stay.onclick = () => {
     box.close();
@@ -260,12 +269,13 @@ export function privacyPage(app) {
       'panel privacy',
       h('h1', null, 'Privacy notice'),
       ...part('What we keep', `When you sign in with Google, ${BRAND.name} receives your name, email address and picture link. When you set up your account we keep your first name, what you do (student, professional and so on), your age and, only if you give it, your school, college or workplace. For anyone under 18 we also keep that a parent or guardian agreed. While you learn we keep which lessons were finished, video position and quiz score. If you send feedback, we keep the message.`),
+      ...part('Login IDs from a school or company', 'If you sign in with a login ID, we keep that ID, the first name or nickname you type, your lessons and quiz scores. We do not ask for your email, age or full name. The school or company that gave you the ID knows it is yours.'),
       ...part('Why we ask', 'To know who the course is helping and to make it better for them. Your age also tells us when a parent or guardian needs to agree. We do not ask where you live.'),
       ...part('Signing in', 'To keep accounts safe, our sign-in provider records when you sign in and the device’s internet address and browser.'),
       ...part('Who can see it', `You see your own records. The course teacher sees each learner’s first name and lessons. The people who run ${BRAND.name} can see everything above, including email addresses and payments. We do not sell or share this information, and there are no adverts.`),
       ...part('Where it is kept', 'With Supabase, our database provider, on servers in Mumbai, India.'),
       ...part('Payments', 'Razorpay takes payments. We keep the order and payment numbers, the amount and the date. We never see your card or UPI details.'),
-      ...part('Removing it', 'Open your profile and choose Delete account. Your name, answers, progress and feedback are removed straight away. Payment records stay for our accounts, without your name or email.'),
+      ...part('Removing it', 'Open your profile and choose Delete account. Your name, answers, progress and feedback are removed straight away. Payment records stay for our accounts, without your name or email. If you use a login ID, ask the school or company that gave it to you, and we remove it for them.'),
       a('back', '#/', '‹ Back to the course'),
     ),
   );
