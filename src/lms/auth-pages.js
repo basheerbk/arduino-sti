@@ -68,6 +68,7 @@ export function authPage(app, lesson) {
 /** Account setup after the first sign-in, and the place to change the answers later. */
 export function welcomePage(app, done) {
   const { childName, ready, about, org } = cloud.account;
+  const noLessons = org && !org.course;
   // The first time, the first name from Google is filled in ("joseph thomas" gives "Joseph").
   const meta = cloud.account.user.user_metadata ?? {};
   const google = (meta.given_name || meta.full_name || meta.name || '').trim().split(/\s+/)[0] ?? '';
@@ -80,7 +81,7 @@ export function welcomePage(app, done) {
   const guardian = Object.assign(h('input'), { type: 'checkbox', name: 'guardian', checked: about.guardian });
   const guardianBox = h('label', 'check guardian', guardian, h('span', null, 'A parent or guardian knows I am learning here and agrees.'));
   const error = h('p', 'problem');
-  const save = h('button', 'btn accent', ready ? 'Save' : 'Start learning');
+  const save = h('button', 'btn accent', ready ? 'Save' : noLessons ? 'Open the simulator' : 'Start learning');
   const notice = Object.assign(h('a', null, 'privacy notice'), { href: '/learn.html#/privacy', target: '_blank', rel: 'noopener' });
   const form = h(
     'form',
@@ -88,7 +89,7 @@ export function welcomePage(app, done) {
     h('h1', null, ready ? 'Your details' : 'Set up your account'),
     h('p', 'muted', org ? `${org.login} · ${org.name}` : cloud.account.user.email ?? ''),
     h('label', 'heading', org ? 'First name or nickname' : 'First name', name),
-    h('p', 'muted', 'A teacher sees it next to the lessons you finish.'),
+    h('p', 'muted', noLessons ? 'We keep it next to your login ID.' : 'A teacher sees it next to the lessons you finish.'),
     ...(org ? [] : [h('label', 'heading', 'I am a', type), h('label', 'heading', 'Age', age), guardianBox, h('label', 'heading', 'School, college or workplace ', h('small', 'muted', '(optional)'), place)]),
     h('p', 'muted', 'Saving means you agree to the ', notice, '.'),
     save,

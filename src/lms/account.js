@@ -23,8 +23,8 @@ export const priceNote = (id = COURSE) => (payments.on ? payments.courses.find((
 /** Whether this person may use the whole simulator: bought the course, a teacher, a member of an
     organisation, or the course is free. Null when it is not known, because the payment server did not answer. */
 export const simulator = () => account.paid || account.teacher || Boolean(account.org) || (payments.asked ? price() === 0 : null);
-/** Whether every lesson is open to them, not only the free one. */
-export const lessonsOpen = () => account.paid || account.teacher || Boolean(account.org?.course) || price() === 0;
+/** Whether every lesson is open to them, not only the free one. For a login ID the organisation decides. */
+export const lessonsOpen = () => (account.org ? account.org.course : account.paid || account.teacher || price() === 0);
 /** Leaves the answer on this device for gate.js. Not known counts as no: the lesson pages then ask again. */
 function markSimulator() {
   localStorage.setItem(SIMULATOR_KEY, !simulator() ? '0' : lessonsOpen() ? '1' : 'practice');

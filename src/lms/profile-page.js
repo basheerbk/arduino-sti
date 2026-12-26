@@ -99,6 +99,7 @@ function deleteBox(progressKey) {
 /** `done` and `total` count lessons; `up` is the next lesson to open. */
 export function profilePage(app, { done, total, up, progressKey }) {
   const { user, childName, teacher, about, org } = cloud.account;
+  const noLessons = org && !org.course; // the simulator only
   const meta = user.user_metadata ?? {};
   const since = new Date(user.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
   const edit = link('btn ghost', '#/welcome', 'Edit');
@@ -112,7 +113,7 @@ export function profilePage(app, { done, total, up, progressKey }) {
     h(
       'section',
       'profile',
-      link('back', '#/', '‹ All lessons'),
+      noLessons ? link('back', '/?practice', '‹ Back to the simulator') : link('back', '#/', '‹ All lessons'),
       h('h1', null, 'Your profile'),
       h(
         'div',
@@ -121,7 +122,7 @@ export function profilePage(app, { done, total, up, progressKey }) {
         h('div', null, h('b', null, childName || meta.full_name || 'Learner'), h('p', 'muted', org?.login ?? user.email ?? ''), h('p', 'muted', `Member since ${since}`)),
         Object.assign(h('button', 'btn danger log-out'), { type: 'button', textContent: 'Log out', onclick: () => cloud.signOut(progressKey, '/') }),
       ),
-      h(
+      noLessons ? null : h(
         'div',
         'panel',
         h('h2', null, 'Your course'),
@@ -135,15 +136,15 @@ export function profilePage(app, { done, total, up, progressKey }) {
         h('h2', null, 'Your details'),
         row(org ? 'First name or nickname' : 'First name', childName || 'Not set', edit),
         ...(org
-          ? [row('Access from', org.name), row('Includes', org.course ? 'All lessons and the simulator' : 'The simulator and Lesson 1'), row('Works until', longDay(org.ends_on))]
+          ? [row('Access from', org.name), row('Includes', org.course ? 'All lessons and the simulator' : 'The simulator'), row('Works until', longDay(org.ends_on))]
           : [row('I am a', typeName(about.type) || 'Not set'), row('Age', about.age ? String(about.age) : 'Not set'), row('School, college or workplace', about.institution || 'Not given')]),
-        row('Language', 'Lessons are taught in Malayalam. Notes and code are in simple English.'),
+        noLessons ? null : row('Language', 'Lessons are taught in Malayalam. Notes and code are in simple English.'),
       ),
       h(
         'div',
         'panel',
         h('h2', null, 'Settings'),
-        row('Low data use', 'Videos load only when you press play. Saved on this device.', toggle(LOW_DATA_KEY, 'Low data use')),
+        noLessons ? null : row('Low data use', 'Videos load only when you press play. Saved on this device.', toggle(LOW_DATA_KEY, 'Low data use')),
         row('Privacy notice', 'What we keep and who can see it.', link('btn ghost', '#/privacy', 'Read')),
       ),
       h('div', 'panel', h('h2', null, 'Send feedback'), h('p', 'muted', 'Tell us what you like or what we can make better.'), feedbackBox()),

@@ -11,7 +11,7 @@ import { h, modal, confirmBox, toast, encodeProject, decodeProject } from './ui/
 import { icon, renderIcons } from './ui/icons.js';
 import { lessonId, startLesson, chooseMode, teaching, TRIAL_PARTS } from './course/lesson.js';
 import { LESSONS } from './course/lessons.js';
-import { me, accountMenu } from './lms/top-bar.js';
+import { me, accountMenu, simulatorOnly } from './lms/top-bar.js';
 import { isTeacher, trial, simulatorPage, leaving, own } from './lms/gate.js';
 
 // The tab's own title; the page's <title> keeps the site's name for sharing apps (see simulator.html).
@@ -994,7 +994,8 @@ function showWelcome() {
 
 // ======================================================================= Account
 
-// The learner's account menu at the right of the toolbar, and the logo going back to My lessons.
+// The learner's account menu at the right of the toolbar, and the logo going back to My lessons
+// (to the home page for people without the lessons).
 // Not in teaching mode (it is recorded for videos), and not for anyone without a learner note on
 // this device, such as a teacher on teach.makershop.in.
 function setUpAccount() {
@@ -1019,8 +1020,9 @@ function setUpAccount() {
   $('account').replaceChildren(menu);
 
   const logo = document.querySelector('.topbar .logo');
-  const home = Object.assign(document.createElement('a'), { className: 'logo', href: '/learn.html#/', title: 'My lessons' });
-  home.setAttribute('aria-label', 'My lessons');
+  const [to, title] = simulatorOnly() ? ['/', 'Home'] : ['/learn.html#/', 'My lessons'];
+  const home = Object.assign(document.createElement('a'), { className: 'logo', href: to, title });
+  home.setAttribute('aria-label', title);
   home.append(...logo.childNodes);
   logo.replaceWith(home);
 }

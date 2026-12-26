@@ -4,7 +4,7 @@ import { h } from '../ui/dialogs.js';
 import * as cloud from './account.js';
 import { next } from './auth-pages.js';
 import { longDay } from './about.js';
-import { PROGRESS_KEY, FREE_LESSON } from './config.js';
+import { PROGRESS_KEY } from './config.js';
 
 const a = (className, href, text) => Object.assign(h('a', className, text), { href });
 
@@ -62,8 +62,8 @@ export function orgPage(app) {
     try {
       const got = await cloud.orgSignIn(id.value, word.value, PROGRESS_KEY, () => (send.textContent = 'Many people are signing in. Please wait…'));
       if (got.state === 'open') {
-        if (!next.peek()) next.remember(got.course ? '#/' : '#/simulator');
-        history.replaceState(null, '', '#/');
+        if (!next.peek() || !got.course) next.remember(got.course ? '#/' : '#/simulator');
+        history.replaceState(null, '', got.course ? '#/' : '#/simulator');
         return location.reload();
       }
       problem.textContent = reason(got);
@@ -77,7 +77,7 @@ export function orgPage(app) {
   (id.value ? word : id).focus();
 }
 
-/** For members with the simulator only: a lesson, or the cart. */
+/** For members with the simulator only who followed a link to a lesson or the cart. */
 export function notCoveredPage(app, lesson) {
   const { org } = cloud.account;
   app.className = '';
@@ -86,9 +86,8 @@ export function notCoveredPage(app, lesson) {
       'section',
       'panel setup',
       h('h1', null, lesson ? `Lesson ${lesson.number} is not in your access` : 'The lessons are not in your access'),
-      h('p', null, `${org.name} gave you the simulator and Lesson 1. Ask them if you also need the full course.`),
-      h('div', 'actions', a('btn accent', '/?practice', 'Open the simulator'), a('btn ghost', `#/${FREE_LESSON}`, 'Lesson 1')),
-      a('back', '#/', '‹ All lessons'),
+      h('p', null, `${org.name} gave you the simulator. Ask them if you also need the lessons.`),
+      a('btn accent', '/?practice', 'Open the simulator'),
     ),
   );
 }

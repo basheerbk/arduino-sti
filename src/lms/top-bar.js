@@ -2,7 +2,7 @@
 // opening Profile, My lessons and Log out. The public pages (home, course, blog) do not load
 // Supabase, so the lesson pages keep a short note of who is signed in on this device (ME_KEY).
 import { h } from '../ui/dialogs.js';
-import { ME_KEY, PROGRESS_KEY, SETUP_KEY } from './config.js';
+import { ME_KEY, PROGRESS_KEY, SETUP_KEY, SIMULATOR_KEY } from './config.js';
 
 /** Who is signed in on this device, as the lesson pages last saw it. Null when signed out. */
 export function me() {
@@ -12,6 +12,9 @@ export function me() {
     return null;
   }
 }
+/** Whether the person here has the simulator without the lessons, from their organisation.
+    The lesson pages then lead to the simulator, and no page links to them. */
+export const simulatorOnly = () => localStorage.getItem(SIMULATOR_KEY) === 'practice';
 export const remember = (who) => localStorage.setItem(ME_KEY, JSON.stringify(who));
 export const forget = () => localStorage.removeItem(ME_KEY);
 
@@ -62,14 +65,14 @@ export function accountMenu(who, { logOut, extra = [], first = [], more = [] } =
   button.setAttribute('aria-label', `Account menu for ${firstName(who)}`);
 
   const item = (text, href, cls = '') => Object.assign(h('a', `me-item ${cls}`, ...[text].flat()), { href });
-  const total = who.total ? h('span', 'me-count', `${doneHere()}/${who.total}`) : null;
+  const total = who.total && !simulatorOnly() ? h('span', 'me-count', `${doneHere()}/${who.total}`) : null;
   const out = logOut ? Object.assign(h('button', 'me-item me-out', 'Log out'), { type: 'button', onclick: logOut }) : item('Log out', '/learn.html#/logout', 'me-out');
   // Teachers see the same menu: the teaching tools live only at teach.makershop.in, unlinked.
   const links = [
     who.ready ? null : item('Finish setting up', '/learn.html#/welcome', 'me-todo'),
     ...first.map(([text, href]) => item(text, href)),
     item('Your profile', '/learn.html#/profile'),
-    item(['My lessons', total], '/learn.html#/'),
+    simulatorOnly() ? null : item(['My lessons', total], '/learn.html#/'),
     ...more.map(([text, href]) => item(text, href)),
   ];
   const menu = h(
@@ -111,7 +114,7 @@ export function publicAccount() {
   const signedOut = slot.innerHTML;
   const draw = () => {
     const who = me();
-    if (who) return slot.replaceChildren(accountMenu(who));
+    if (who) return slot.replaceChildren(accountMenu(who, simulatorOnly() ? { first: [['Simulator', '/?practice']] } : {}));
     slot.innerHTML = signedOut;
     // Signed in before this menu existed: no note yet, until the next visit to a lesson.
     if (localStorage.getItem(SETUP_KEY)) slot.replaceChildren(Object.assign(h('a', 'btn accent', 'My course'), { href: '/learn.html' }));

@@ -248,9 +248,9 @@ export function organisations(box, { rpc, invoke, table, tag, ago }) {
         await rpc('admin_set_login', { which: l.login, is_on: !l.active });
         await load(o.code);
       });
-      return h('tr', null, h('td', null, h('b', null, l.login), h('small', null, l.name ?? '')), h('td', null, ago(l.last_sign_in)), h('td', null, `${l.lessons_done}/${lessons.length}`), h('td', null, l.active ? tag('On', 'ok') : tag('Off')), h('td', 'buttons', one, flip));
+      return h('tr', null, h('td', null, h('b', null, l.login), h('small', null, l.name ?? '')), h('td', null, ago(l.last_sign_in)), o.course ? h('td', null, `${l.lessons_done}/${lessons.length}`) : null, h('td', null, l.active ? tag('On', 'ok') : tag('Off')), h('td', 'buttons', one, flip));
     });
-    return h('div', null, editForm(o), h('div', 'actions', count, more, all), note, h('div', 'table', table(['Login', 'Last signed in', 'Lessons done', '', ''], rows, 'No logins yet.')));
+    return h('div', null, editForm(o), h('div', 'actions', count, more, all), note, h('div', 'table', table(['Login', 'Last signed in', ...(o.course ? ['Lessons done'] : []), '', ''], rows, 'No logins yet.')));
   }
 
   async function open(o, row) {

@@ -1,6 +1,7 @@
 // The simulator opens for people with the course, teachers, and members of an organisation while its
-// access lasts. Anyone else who is signed in gets its free lesson only. Everyone else is sent to the lesson pages, which check with the server, offer
-// signing in or the course, and bring people who may use the simulator back to the same address.
+// access lasts. Anyone else who is signed in gets its free lesson only. Everyone else is sent to the
+// lesson pages, which check with the server, offer signing in or the course, and bring people who may
+// use the simulator back to the same address.
 // Teaching mode is only for accounts on the teacher list; anyone else gets the teachers' login page.
 // It is a screen lock, not protection: the files themselves are public.
 import { SUPABASE_URL, SETUP_KEY, TEACHER_KEY, SIMULATOR_KEY, ORG_KEY, FREE_LESSON } from './config.js';
@@ -20,10 +21,9 @@ const moved = query.has('teach') && toTeachSite();
 const teacherHere = signedIn && isTeacher; // a teacher has no learner profile to set up
 const access = localStorage.getItem(SIMULATOR_KEY);
 const org = JSON.parse(localStorage.getItem(ORG_KEY));
-const paidLesson = /^c\d\d$/.test(query.get('class')) && query.get('class') !== FREE_LESSON;
-const open = !(org && Date.now() > org.until) && (access === '1' || (access === 'practice' && !paidLesson));
+const open = !(org && Date.now() > org.until) && (access === '1' || (access === 'practice' && !/^c\d\d$/.test(query.get('class'))));
 // A shared circuit in the address would replace the lesson, so it needs the whole simulator.
-const freeLesson = query.get('class') === FREE_LESSON && !location.hash.startsWith('#p=');
+const freeLesson = query.get('class') === FREE_LESSON && !location.hash.startsWith('#p=') && access !== 'practice';
 /** The free lesson without the course: only some parts, and no other circuits (main.js). */
 export const trial = Boolean(SESSION_KEY) && !teacherHere && !['1', 'practice'].includes(access);
 /** Members of an organisation share computers, so their circuits are kept under their login ID. */

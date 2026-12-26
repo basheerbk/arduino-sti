@@ -9,7 +9,7 @@ import * as cloud from './account.js';
 import { classProgress } from './class-progress.js';
 import { PROGRESS_KEY, LOW_DATA_KEY, FREE_LESSON, ORG_KEY } from './config.js';
 import { profilePage } from './profile-page.js';
-import { accountMenu, remember, me } from './top-bar.js';
+import { accountMenu, remember, me, simulatorOnly } from './top-bar.js';
 import { teachSite, teachUrl } from './teach-site.js';
 import { authPage, welcomePage, privacyPage, cartPage, paidPopup, goOn, next } from './auth-pages.js';
 import { orgPage, notCoveredPage } from './org.js';
@@ -71,10 +71,8 @@ const meter = (list) => {
   return bar;
 };
 
-/** Where "Continue" goes: the lesson left open, or the next one after it that isn't done.
-    Members of an organisation without the course only have the free lesson. */
+/** Where "Continue" goes: the lesson left open, or the next one after it that isn't done. */
 function nextLesson() {
-  if (cloud.account.org && !cloud.lessonsOpen()) return LESSONS.find((l) => l.id === FREE_LESSON);
   const from = Math.max(0, LESSONS.findIndex((l) => l.id === progress.last));
   return [...LESSONS.slice(from), ...LESSONS.slice(0, from)].find((l) => !progress[l.id]?.done) ?? LESSONS[0];
 }
@@ -129,7 +127,7 @@ function home() {
         go,
         // Not bought yet: Lesson 1 is open, and the way to the rest.
         cloud.account.org
-          ? h('p', 'enroll-line', `From ${cloud.account.org.name}, until ${longDay(cloud.account.org.ends_on)}: ${cloud.account.org.course ? 'all lessons and' : 'Lesson 1 and'} `, link(null, '/?practice', 'the full simulator ›'))
+          ? h('p', 'enroll-line', `From ${cloud.account.org.name}, until ${longDay(cloud.account.org.ends_on)}: all lessons and `, link(null, '/?practice', 'the full simulator ›'))
           : !cloud.lessonsOpen()
           ? h('p', 'enroll-line', 'Lesson 1 is free. ', link(null, '#/enroll', `Enroll for ₹${cloud.price().toLocaleString('en-IN')} to open all ${LESSONS.length} lessons and the full simulator ›`))
           : null,
@@ -353,7 +351,7 @@ function simulatorPage() {
   }
   const id = new URLSearchParams(address.split('#')[0].slice(2)).get('class');
   const lesson = LESSONS.find((l) => l.id === id);
-  if (cloud.account.org && /^c\d\d$/.test(id) && id !== FREE_LESSON && !cloud.lessonsOpen()) return notCoveredPage(app, lesson); // same rule as gate.js
+  if (simulatorOnly() && /^c\d\d$/.test(id)) return notCoveredPage(app, lesson); // same rule as gate.js
   if (open && user) return location.replace(address); // so Back does not lead here and straight in again
   if (open) {
     next.remember(location.hash);
@@ -401,12 +399,13 @@ function accountBar() {
   remember({ ...who, courses: me()?.courses });
   noteCourse();
   // On phones the bar has no room for the page links, so the menu carries them.
-  const extra = [['Simulator', '/?practice']];
-  box.replaceChildren(accountMenu(who, { logOut: () => cloud.signOut(PROGRESS_KEY, '/'), extra }));
+  const simulator = [['Simulator', '/?practice']];
+  box.replaceChildren(accountMenu(who, { logOut: () => cloud.signOut(PROGRESS_KEY, '/'), [simulatorOnly() ? 'first' : 'extra']: simulator }));
 }
 /** Marks Lessons as the page you are on, on the lesson list and every lesson. */
 function markPage(lessonsHere) {
   const a = document.querySelector('.top [data-page="lessons"]');
+  if (a) a.hidden = simulatorOnly();
   if (lessonsHere) a?.setAttribute('aria-current', 'page');
   else a?.removeAttribute('aria-current');
 }
@@ -433,7 +432,7 @@ function route() {
     cloud.signOut(PROGRESS_KEY, '/').then((done) => done || location.replace('#/'));
     return;
   }
-  if (failed && (lesson || /^#\/(signin|login|signup|org|welcome|profile|simulator|enroll|teacher)/.test(at))) tryAgain('Could not check your account');
+  if (failed && at !== '#/privacy' && (simulatorOnly() || lesson || /^#\/(signin|login|signup|org|welcome|profile|simulator|enroll|teacher)/.test(at))) tryAgain('Could not check your account');
   // A login ID that was signed out here, or stopped working: back to its own sign-in page, not Google's or the cart.
   else if (checked && cloud.enabled && !user && cloud.orgHere() && (lesson || /^#\/(signin|login|signup|simulator|welcome|profile)/.test(at))) {
     if (lesson || at.startsWith('#/simulator')) next.remember(at);
@@ -451,7 +450,12 @@ function route() {
   else if (at === '#/teacher' && !teachSite) location.replace(teachUrl('/teach/#progress'));
   else if (at === '#/teacher' && cloud.account.teacher) teacherPage();
   else if (/^#\/simulator(\?|$)/.test(at)) simulatorPage();
-  else if (lesson && unbought(lesson) && checked && cloud.account.org) notCoveredPage(app, lesson);
+  // An organisation that gave the simulator only: no lesson pages. A link to a lesson says so.
+  else if (simulatorOnly()) {
+    if (!checked) app.replaceChildren(h('p', 'lead', 'Loading…'));
+    else if (lesson || at === '#/enroll') notCoveredPage(app, lesson);
+    else location.replace('/?practice');
+  }
   else if (lesson && unbought(lesson) && checked) cartPage(app, { lesson }, (receipt) => {
     noteCourse();
     route();
@@ -471,8 +475,7 @@ function route() {
     else if (user && !cloud.account.ready) {
       sessionStorage.setItem('after-login', at);
       location.hash = '#/welcome';
-    } else if (!cloud.lessonsOpen() && cloud.account.org) notCoveredPage(app);
-    else if (!cloud.lessonsOpen()) {
+    } else if (!cloud.lessonsOpen()) {
       cartPage(app, {}, (receipt) => {
         noteCourse();
         history.replaceState(null, '', '#/'); // Back does not return to a paid cart
@@ -513,5 +516,5 @@ cloud
     // Sign-in switched off or unreachable: nothing to wait for any more.
     if (checked) return;
     checked = true;
-    if (/^#\/(logout|enroll|simulator|org|signin|welcome|profile)/.test(location.hash)) route();
+    if (simulatorOnly() || /^#\/(logout|enroll|simulator|org|signin|welcome|profile)/.test(location.hash)) route();
   });

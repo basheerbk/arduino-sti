@@ -9,7 +9,7 @@ export const SETUP_KEY = 'uno-setup-done';
 /** '1' or '0' on this device: whether the signed-in person is on the teacher list (read by gate.js). */
 export const TEACHER_KEY = 'uno-teacher';
 /** What the signed-in person may open in the simulator (read by gate.js): '1' everything, 'practice'
-    everything but the paid lessons, '0' only the free lesson. */
+    everything but the lessons (an organisation with the simulator only), '0' only the free lesson. */
 export const SIMULATOR_KEY = 'uno-simulator';
 /** On this device, when the login came from an organisation: { login, until }. After `until` the
     simulator asks the server again. Stays when the login stops working, so the right sign-in page opens. */

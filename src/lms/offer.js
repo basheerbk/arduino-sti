@@ -4,7 +4,7 @@
 // the note the lesson pages keep on this device (top-bar.js), since these pages do not load Supabase.
 import { h } from '../ui/dialogs.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
-import { me } from './top-bar.js';
+import { me, simulatorOnly } from './top-bar.js';
 
 const CACHE = 'uno-prices';
 let asking = null;
@@ -55,6 +55,7 @@ export function stateOf(course, price) {
   const who = me();
   const mine = who?.courses?.[course.id];
   if (who?.teacher) return { kind: 'teacher' };
+  if (simulatorOnly()) return { kind: 'simulator' };
   if (mine?.enrolled) return { kind: mine.done >= mine.total ? 'completed' : 'enrolled', ...mine };
   if (!price) return { kind: 'unknown' };
   if (price.rupees > 0) return { kind: 'priced', rupees: price.rupees, was: price.was, note: price.note };
@@ -72,6 +73,7 @@ export function offer(course, { second }) {
     const quiet = second && a('btn ghost', second[1], second[0]);
     const parts = {
       teacher: () => [h('p', 'status', h('span', 'pill', 'Teacher access')), a('btn accent', course.learn, 'Open lessons →'), quiet],
+      simulator: () => [h('p', 'status', h('span', 'pill', 'Simulator access')), a('btn accent', '/?practice', 'Open the simulator →'), quiet],
       completed: () => [h('p', 'status', h('span', 'pill done', '✓ Completed'), h('span', null, `${s.done} of ${s.total} lessons`)), a('btn accent', course.learn, 'Review lessons →'), quiet],
       enrolled: () => [
         h('p', 'status', h('span', 'pill done', '✓ Enrolled'), h('span', null, `${s.done} of ${s.total} lessons done`)),
